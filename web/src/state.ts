@@ -255,6 +255,21 @@ export class Game {
     return locationRules(this.base, this.loc);
   }
 
+  /**
+   * Сколько ещё нужно предмета по активным заданиям текущей локации. Нужно для починки старых сохранений:
+   * в них задание уже принято, а лимит падения предмета из вредителей (enable_bug_item) потерян.
+   */
+  itemNeed(item: string): number {
+    let need = 0;
+    const st = this.questStates[this.loc];
+    for (const e of Object.values(st?.journal ?? {})) {
+      for (const t of e?.tasks ?? []) {
+        if (t.item === item && t.count !== undefined) need = Math.max(need, t.count - (this.items[item] ?? 0));
+      }
+    }
+    return Math.max(0, need);
+  }
+
   get quests(): QuestState {
     return (this.questStates[this.loc] ??= newQuestState(this.rules.quests));
   }

@@ -903,7 +903,11 @@ export class Farm extends Container {
   /** Предмет выпадает, только пока квест разрешил (enable_bug_item count). */
   private dropItem(item: string, x: number, y: number) {
     const g = this.game;
-    const left = g.bugItems[item] ?? 0;
+    let left = g.bugItems[item] ?? 0;
+    // Старые сохранения: задание уже требует предмет (например, 60 клешней краба), а лимит падения
+    // не сохранился — досчитываем его по журналу, иначе предмет невозможно получить.
+    const need = g.itemNeed(item);
+    if (left < need) left = g.bugItems[item] = need;
     if (left <= 0) return;
     g.bugItems[item] = left - 1;
     g.items[item] = (g.items[item] ?? 0) + 1;
