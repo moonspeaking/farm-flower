@@ -707,17 +707,37 @@ export function selectDifficultyScreen(parent: Container, rules: Rules): Promise
 
 // ---------------------------------------------------------------- комиксы между локациями и концовки
 
-/** Подпись под комиксом: description в (29; 539) 600×150, чёрным шрифтом Dialog (в XML лежит как root/font/default_text). */
+/**
+ * Подпись под комиксом: description из properties_*.xml, чёрным шрифтом Dialog (root/font/default_text).
+ * Текст рисуется в натуральную величину 1:1 (масштабирование растровых глифов делало их жирными и мутными).
+ * Межстрочный интервал берётся из файла шрифта dialog.txt: height 16 + line spacing offset −5 = 11 px.
+ * Координаты и ширина переноса — как в XML (все подписи при этом помещаются над нижним краем экрана).
+ */
+const COMIC_TEXT: Record<string, { x: number; y: number; width: number }> = {
+  "1": { x: 29, y: 539, width: 600 },
+  "2": { x: 27, y: 537, width: 600 },
+  "3": { x: 29, y: 539, width: 600 },
+  "4": { x: 22, y: 531, width: 600 },
+  "5": { x: 21, y: 529, width: 600 },
+  win_var_1: { x: 10, y: 518, width: 620 },
+  win_var_2: { x: 7, y: 505, width: 630 },
+};
+/** Межстрочный интервал Dialog: LayerSetLineSpacingOffset −5 при высоте строки 16. */
+const COMIC_LINE_OFFSET = -5;
+const COMIC_TEXT_BOTTOM = 599;
+
 export function comicsCaption(rules: Rules, key: string) {
   const text = (rules.texts.comics?.[key] ?? "").replace(/\\n/g, "\n");
-  let l = pop(text, "Dialog", COLOR.black, { wrap: 600 });
-  // под картинкой остаётся полоса 61 px: длинная подпись (концовки) уменьшается, чтобы влезть
-  if (l.textHeight > 58) {
-    const k = 58 / l.textHeight;
+  const layout = COMIC_TEXT[key] ?? { x: 29, y: 539, width: 600 };
+  let l = pop(text, "Dialog", COLOR.black, { wrap: layout.width, lineOffset: COMIC_LINE_OFFSET });
+  // в XML текст всегда влезает; страховка на случай нештатно длинной подписи — ужать до нижнего края экрана
+  const maxHeight = COMIC_TEXT_BOTTOM - layout.y;
+  if (l.textHeight > maxHeight) {
+    const k = maxHeight / l.textHeight;
     l.destroy();
-    l = pop(text, "Dialog", COLOR.black, { wrap: 600 / k, scale: k });
+    l = pop(text, "Dialog", COLOR.black, { wrap: layout.width, lineOffset: COMIC_LINE_OFFSET, scale: k });
   }
-  l.position.set(29, 539);
+  l.position.set(layout.x, layout.y);
   return l;
 }
 
@@ -781,8 +801,11 @@ export async function comicsScreen(parent: Container, rules: Rules, key: string,
     ok.position.set(611 + 103, 517 + 99);
     // подложка перевёрнута (ободок снизу), подпись лежит в видимой части экрана — как у вступительного комикса
     ok.children[0].rotation = Math.PI;
-    ok.children[1].y = -36;
-    ok.children[1].scale.set(1.15);
+    // подпись — как у first_comics/ok (кнопка menu_small, золотой шрифт меню), а не белая TC4_16 с масштабом
+    ok.children[1].visible = false;
+    const label = textButton(rules.texts.buttons_menu.continue_game || "Продолжить", close, "menuSmall");
+    label.position.set(0, -36);
+    ok.addChild(label);
     ok.alpha = 0;
     ok.eventMode = "none"; // кнопка нажимается только после появления
     layer.addChild(ok);
