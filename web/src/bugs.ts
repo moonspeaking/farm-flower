@@ -389,7 +389,9 @@ export class Bug extends Actor {
   private chooseTarget() {
     const grid = this.events.grid(this);
     const from = this.startCell(grid);
-    const all = this.events.ridges().filter((r) => r.plant);
+    // can_attack="false" (ростки веток и дерево-идол): вредитель такое растение мишенью не выбирает.
+    // Без этого финальный цветок съедали сразу после посадки, и он «не вырастал».
+    const all = this.events.ridges().filter((r) => r.plant && r.plant.def.can_attack !== false);
     if (all.length) {
       const target = all[Math.floor(Math.random() * all.length)];
       const [w, h] = target.place.dimensions;

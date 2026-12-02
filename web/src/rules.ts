@@ -3,6 +3,8 @@ import type { Quest } from "./quests";
 
 export interface Vegetation {
   exp_for_pour?: number;
+  /** can_attack из XML: false — вредители не выбирают растение мишенью (ростки веток и дерево-идол). */
+  can_attack?: boolean;
   price_buy: number;
   price_sell: number;
   life: number;

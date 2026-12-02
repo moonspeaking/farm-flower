@@ -118,7 +118,7 @@ DIRECTIONS = ("down", "right", "right_down", "right_up", "up")
 
 VEG_FIELDS = {"price_buy": int, "price_sell": int, "life": int, "hunger_min": float, "hunger_max": float,
               "min_product_delay": float, "max_product_delay": float, "upgrade": int,
-              "upgrade_to_vegetation": str, "image_offset": "vec", "exp_for_pour": int}
+              "upgrade_to_vegetation": str, "image_offset": "vec", "exp_for_pour": int, "can_attack": "bool"}
 
 
 def vec(s):
@@ -188,12 +188,17 @@ def read_multi(path):
     return ET.fromstring(f"<r>{text}</r>")
 
 
+def boolean(v):
+    """XML-атрибут true/false → bool (bool('false') в Python — True)."""
+    return v.strip().lower() == "true"
+
+
 def pick(el, fields):
     out = {}
     for k, kind in fields.items():
         if k in el.attrib and el.attrib[k] != "":
             v = el.attrib[k]
-            out[k] = vec(v) if kind == "vec" else kind(v)
+            out[k] = vec(v) if kind == "vec" else kind(v) if kind != "bool" else boolean(v)
     return out
 
 
