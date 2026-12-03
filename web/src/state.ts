@@ -256,15 +256,18 @@ export class Game {
   }
 
   /**
-   * Сколько ещё нужно предмета по активным заданиям текущей локации. Нужно для починки старых сохранений:
+   * Сколько ещё нужно предмета по активным заданиям. Нужно для починки старых сохранений:
    * в них задание уже принято, а лимит падения предмета из вредителей (enable_bug_item) потерян.
+   * Журналы всех локаций: предметы в инвентаре общие, задание локации 3 (дубинки етти) можно
+   * выполнять в локации 4 — там лимит и должен досчитаться.
    */
   itemNeed(item: string): number {
     let need = 0;
-    const st = this.questStates[this.loc];
-    for (const e of Object.values(st?.journal ?? {})) {
-      for (const t of e?.tasks ?? []) {
-        if (t.item === item && t.count !== undefined) need = Math.max(need, t.count - (this.items[item] ?? 0));
+    for (const st of Object.values(this.questStates)) {
+      for (const e of Object.values(st?.journal ?? {})) {
+        for (const t of e?.tasks ?? []) {
+          if (t.item === item && t.count !== undefined) need = Math.max(need, t.count - (this.items[item] ?? 0));
+        }
       }
     }
     return Math.max(0, need);
