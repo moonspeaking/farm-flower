@@ -301,7 +301,10 @@ export class Game {
     this.storage = new Map(Object.entries(f.storage));
     this.boughtRidges = f.boughtRidges;
     this.savedPlants = f.plants;
-    this.seeds = f.seeds;
+    // Старые сохранения: enable_buy_vegetation с списком имён («pineapple_1; cactus_1; nopal_1»)
+    // раньше клал всю строку одним «семенем»; разворачиваем её и убираем неизвестные названия.
+    this.seeds = [...new Set((f.seeds ?? []).flatMap((s) => s.split(";").map((x) => x.trim())).filter(Boolean))]
+      .filter((s) => this.rules.vegetations[s]);
     this.bouquets = f.bouquets;
     const first = this.rules.day_min ?? this.rules.day_time;
     this.dayCur = f.dayCur ?? first;
@@ -597,6 +600,8 @@ export class Game {
           owl: !!s.owl, medals: s.medals ?? {}, trophies: s.trophies ?? {}, difficulty: s.difficulty ?? "casual",
         });
         this.mergeOldMarks();
+        // старый баг remove_items со списком имён («p_…; p_…») оставлял в инвентаре мусорный ключ
+        for (const k of Object.keys(this.items)) if (k.includes(";")) delete this.items[k];
         this.restore(s.farms[s.loc]);
         // миграция старых сохранений: первый ящик бесплатный на всех фермах, раньше 3-я ферма стартовала с 0
         if (this.boxes < 1) this.boxes = 1;

@@ -8,6 +8,11 @@ export interface Cond {
 
 export type Action = Cond;
 
+/** Списки имён в атрибутах квестов: «p_romashka_1; p_romashka_2; …» (exe 0x412ce0). */
+function nameList(v: string | undefined): string[] {
+  return String(v ?? "").split(";").map((s) => s.trim()).filter(Boolean);
+}
+
 export interface DialogNode {
   kind: "phrase" | "question";
   talker: string;
@@ -409,30 +414,35 @@ export class QuestEngine {
           g.marks = g.marks.filter((m) => m !== a.mark);
           break;
         // exe 0x480a21 → 0x44be90 (money) / 0x44bb70 (items): только меняет деньги/инвентарь, без всплывашки.
+        // exe: name — список через «;», действие применяется к каждому (0x412ce0)
         case "add_items":
-          if (a.name === "money") g.gold += n;
-          else if (g.rules.products[a.name]) g.storage.set(a.name, (g.storage.get(a.name) ?? 0) + n);
-          else g.items[a.name] = (g.items[a.name] ?? 0) + n;
+          for (const name of nameList(a.name)) {
+            if (name === "money") g.gold += n;
+            else if (g.rules.products[name]) g.storage.set(name, (g.storage.get(name) ?? 0) + n);
+            else g.items[name] = (g.items[name] ?? 0) + n;
+          }
           break;
         case "remove_items":
-          if (a.name === "money") g.gold = Math.max(0, g.gold - n);
-          else if (g.storage.has(a.name)) g.storage.set(a.name, Math.max(0, (g.storage.get(a.name) ?? 0) - n));
-          else g.items[a.name] = Math.max(0, (g.items[a.name] ?? 0) - n);
+          for (const name of nameList(a.name)) {
+            if (name === "money") g.gold = Math.max(0, g.gold - n);
+            else if (g.rules.products[name]) g.storage.set(name, Math.max(0, (g.storage.get(name) ?? 0) - n));
+            else g.items[name] = Math.max(0, (g.items[name] ?? 0) - n);
+          }
           break;
         case "set_money":
           g.gold = n;
           break;
         case "enable_buy_vegetation":
-          if (!g.seeds.includes(a.name)) g.seeds.push(a.name);
+          for (const name of nameList(a.name)) if (!g.seeds.includes(name)) g.seeds.push(name);
           break;
         case "disable_buy_vegetation":
-          g.seeds = g.seeds.filter((s) => s !== a.name);
+          for (const name of nameList(a.name)) g.seeds = g.seeds.filter((s) => s !== name);
           break;
         case "add_vegetation":
-          this.hooks.addVegetation(a.name);
+          for (const name of nameList(a.name)) this.hooks.addVegetation(name);
           break;
         case "remove_vegetation":
-          this.hooks.removeVegetation(a.name);
+          for (const name of nameList(a.name)) this.hooks.removeVegetation(name);
           break;
         // Волны в данных безымянные (wave.0…); по exe enable/disable_bug_wave принимают name — здесь это имя вредителя.
         case "enable_bug_wave":
@@ -463,11 +473,11 @@ export class QuestEngine {
         case "enable_town":
         case "disable_town":
           // name — список через «;» («location_1; location_3; location_4»): exe разбивает его (0x412ce0) и применяет к каждому (0x44b1b0)
-          for (const name of String(a.name).split(";").map((x) => x.trim()).filter(Boolean)) g.world.towns[name] = a.type === "enable_town";
+          for (const name of nameList(a.name)) g.world.towns[name] = a.type === "enable_town";
           break;
         case "enable_farm":
         case "disable_farm":
-          for (const name of String(a.name).split(";").map((x) => x.trim()).filter(Boolean)) g.world.farms[name] = a.type === "enable_farm";
+          for (const name of nameList(a.name)) g.world.farms[name] = a.type === "enable_farm";
           break;
       }
     }
