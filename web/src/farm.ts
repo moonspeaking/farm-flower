@@ -1673,6 +1673,9 @@ export class Farm extends Container {
 
   /** Действие квеста add_vegetation: растение name на первую свободную грядку. */
   addVegetation(name: string) {
+    // set_ridges в том же наборе действий только запоминает новое число грядок; применяем его до посадки,
+    // иначе растения сверх старого числа грядок теряются (loc4 exams: c2b/c3b/c4b/c5b).
+    this.syncRidges();
     // ветка дерева-идола садится на свою особую грядку (та же ветка другого цвета — нет): add_vegetation blue_branch_1 → blue_branch_*
     const family = name.replace(/_\d+$/, "");
     const own = this.ridges.find((r) => r.place.plain && r.place.veg?.replace(/_\d+$/, "") === family);

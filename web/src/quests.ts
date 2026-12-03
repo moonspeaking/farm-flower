@@ -143,7 +143,8 @@ export class QuestEngine {
   // ---------------------------------------------------------------- условия
 
   private count(name: string) {
-    if (name === "money") return this.game.gold;
+    // в 5-й локации деньги называются кристаллами: задачи просят «crystal», а тратят/проверяют «money»
+    if (name === "money" || name === "crystal") return this.game.gold;
     if (this.game.storage.has(name)) return this.game.storage.get(name) ?? 0;
     // ветка дерева-идола считается предметом, когда выросла (have_items green_branch_3)
     if (this.game.rules.vegetations[name]) return this.game.countPlants(name);
@@ -417,14 +418,14 @@ export class QuestEngine {
         // exe: name — список через «;», действие применяется к каждому (0x412ce0)
         case "add_items":
           for (const name of nameList(a.name)) {
-            if (name === "money") g.gold += n;
+            if (name === "money" || name === "crystal") g.gold += n;
             else if (g.rules.products[name]) g.storage.set(name, (g.storage.get(name) ?? 0) + n);
             else g.items[name] = (g.items[name] ?? 0) + n;
           }
           break;
         case "remove_items":
           for (const name of nameList(a.name)) {
-            if (name === "money") g.gold = Math.max(0, g.gold - n);
+            if (name === "money" || name === "crystal") g.gold = Math.max(0, g.gold - n);
             else if (g.rules.products[name]) g.storage.set(name, Math.max(0, (g.storage.get(name) ?? 0) - n));
             else g.items[name] = Math.max(0, (g.items[name] ?? 0) - n);
           }
