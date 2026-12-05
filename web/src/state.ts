@@ -260,13 +260,18 @@ export class Game {
    * в них задание уже принято, а лимит падения предмета из вредителей (enable_bug_item) потерян.
    * Журналы всех локаций: предметы в инвентаре общие, задание локации 3 (дубинки етти) можно
    * выполнять в локации 4 — там лимит и должен досчитаться.
+   * У add_task без count (например, дубинки етти) числа в окне заданий нет, но отдать нужно одну
+   * штуку (рядом в XML have_items count="1"), поэтому для починки лимита считаем такую задачу как 1.
    */
   itemNeed(item: string): number {
     let need = 0;
     for (const st of Object.values(this.questStates)) {
       for (const e of Object.values(st?.journal ?? {})) {
         for (const t of e?.tasks ?? []) {
-          if (t.item === item && t.count !== undefined) need = Math.max(need, t.count - (this.items[item] ?? 0));
+          if (t.item === item) {
+            // «поговорить» и подобные задачи без числа к предметам-дропу не относятся, но и не мешают
+            need = Math.max(need, (t.count ?? 1) - (this.items[item] ?? 0));
+          }
         }
       }
     }
