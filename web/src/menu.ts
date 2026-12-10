@@ -5,12 +5,11 @@ import { rgb } from "./popfont";
 import type { Rules } from "./rules";
 import { fmt } from "./rules";
 import { comicsCaption, saveLoadScreen, selectDifficultyScreen } from "./screens";
-import type { Difficulty } from "./state";
+import { Game, type Difficulty } from "./state";
 import { COLOR, dialog, H, image, loadImages, pop, roundButton, textButton, unloadImages, W } from "./ui";
 
 export interface MenuEvents {
-  play(fresh: boolean, difficulty?: Difficulty, slot?: number | null): void;
-  hasSave(): boolean;
+  play(fresh: boolean, difficulty?: Difficulty, slot?: number | null): boolean;
   options(): void;
   highscores(): void;
   trophies(): void;
@@ -110,22 +109,35 @@ export class Menu extends Container {
 
   private async adventure() {
     const t = this.rules.texts;
-    if (!this.events.hasSave()) return this.newGame();
+    const hasAutosave = Game.hasSave();
+    if (!hasAutosave && !Game.hasManualSave()) return this.newGame();
     // new_or_continue_game «Цветка Стихий»: кнопки столбиком — новая игра (310; 140), продолжить (175),
     // загрузить (210), вернуться (245)
     const r = await dialog(this.overlay, {
-      body: fmt(t.new_game.text),
+      body: hasAutosave ? fmt(t.new_game.text) : "Загрузить сохранение или начать новую игру?",
       stack: true,
       buttons: [
         { text: t.buttons_menu.new_game || "Новая Игра", value: "new" },
-        { text: t.buttons_menu.continue_game || "Продолжить", value: "continue" },
+        ...(hasAutosave ? [{ text: t.buttons_menu.continue_game || "Продолжить", value: "continue" }] : []),
         { text: t.buttons_menu.menu_load || "Загрузить", value: "load" },
         { text: t.buttons.return || "Вернуться", value: "cancel" },
       ],
     });
-    if (r === "continue") return this.events.play(false);
+    if (r === "continue") {
+      if (this.events.play(false)) return;
+      const next = await dialog(this.overlay, {
+        body: "Не удалось загрузить автосохранение. Можно выбрать ручное сохранение.",
+        buttons: [
+          { text: t.buttons_menu.menu_load || "Загрузить", value: "load" },
+          { text: t.buttons.return || "Вернуться", value: "cancel" },
+        ],
+      });
+      if (next === "load") this.load();
+      return;
+    }
     if (r === "load") return this.load();
     if (r !== "new") return;
+    if (!hasAutosave) return this.newGame();
     const ok = await dialog(this.overlay, {
       body: fmt(t.new_game.confirmation),
       buttons: [{ text: t.buttons.yes || "Да", value: "ok" }, { text: t.buttons.no || "Нет", value: "no" }],

@@ -1489,7 +1489,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "idol_tree"
   },
   "red_branch_1": {
    "price_buy": 10,
@@ -1520,7 +1521,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "red_branch_0"
   },
   "blue_branch_1": {
    "price_buy": 250,
@@ -1551,7 +1553,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "blue_branch_0"
   },
   "yellow_branch_1": {
    "price_buy": 250,
@@ -1582,7 +1585,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "yellow_branch_0"
   },
   "green_branch_1": {
    "price_buy": 250,
@@ -1613,7 +1617,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "green_branch_0"
   },
   "spiral_2": {
    "price_buy": 0,
@@ -1755,7 +1760,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "red_branch_1"
   },
   "blue_branch_2": {
    "price_buy": 250,
@@ -1788,7 +1794,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "blue_branch_1"
   },
   "yellow_branch_2": {
    "price_buy": 10,
@@ -1821,7 +1828,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "yellow_branch_1"
   },
   "green_branch_2": {
    "price_buy": 10,
@@ -1854,7 +1862,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "green_branch_1"
   },
   "spiral_3": {
    "price_buy": 0,
@@ -2010,7 +2019,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "red_branch_2"
   },
   "blue_branch_3": {
    "price_buy": 250,
@@ -2044,7 +2054,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "blue_branch_2"
   },
   "yellow_branch_3": {
    "price_buy": 10,
@@ -2078,7 +2089,8 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "yellow_branch_2"
   },
   "green_branch_3": {
    "price_buy": 10,
@@ -2112,7 +2124,96 @@
    ],
    "node_products": [
     null
-   ]
+   ],
+   "degrade_to_vegetation": "green_branch_2"
+  },
+  "red_branch_0": {
+   "price_buy": 10,
+   "price_sell": 5,
+   "life": 1000,
+   "hunger_min": 25.0,
+   "hunger_max": 70.0,
+   "min_product_delay": 5.0,
+   "max_product_delay": 25.0,
+   "upgrade": 1,
+   "upgrade_to_vegetation": "red_branch_1",
+   "degrade_to_vegetation": "red_branch_0",
+   "image_offset": [
+    0.0,
+    0.0
+   ],
+   "exp_for_pour": 10,
+   "can_attack": false,
+   "nodes": [],
+   "products": [],
+   "probabilities": [],
+   "node_products": []
+  },
+  "blue_branch_0": {
+   "price_buy": 10,
+   "price_sell": 5,
+   "life": 1000,
+   "hunger_min": 25.0,
+   "hunger_max": 70.0,
+   "min_product_delay": 15.0,
+   "max_product_delay": 25.0,
+   "upgrade": 1,
+   "upgrade_to_vegetation": "blue_branch_1",
+   "degrade_to_vegetation": "blue_branch_0",
+   "image_offset": [
+    0.0,
+    0.0
+   ],
+   "exp_for_pour": 10,
+   "can_attack": false,
+   "nodes": [],
+   "products": [],
+   "probabilities": [],
+   "node_products": []
+  },
+  "yellow_branch_0": {
+   "price_buy": 10,
+   "price_sell": 5,
+   "life": 1000,
+   "hunger_min": 25.0,
+   "hunger_max": 60.0,
+   "min_product_delay": 5.0,
+   "max_product_delay": 25.0,
+   "upgrade": 1,
+   "upgrade_to_vegetation": "yellow_branch_1",
+   "degrade_to_vegetation": "yellow_branch_0",
+   "image_offset": [
+    0.0,
+    0.0
+   ],
+   "exp_for_pour": 10,
+   "can_attack": false,
+   "nodes": [],
+   "products": [],
+   "probabilities": [],
+   "node_products": []
+  },
+  "green_branch_0": {
+   "price_buy": 10,
+   "price_sell": 5,
+   "life": 1000,
+   "hunger_min": 25.0,
+   "hunger_max": 60.0,
+   "min_product_delay": 5.0,
+   "max_product_delay": 25.0,
+   "upgrade": 1,
+   "upgrade_to_vegetation": "green_branch_1",
+   "degrade_to_vegetation": "green_branch_0",
+   "image_offset": [
+    0.0,
+    0.0
+   ],
+   "exp_for_pour": 10,
+   "can_attack": false,
+   "nodes": [],
+   "products": [],
+   "probabilities": [],
+   "node_products": []
   }
  },
  "products": {
@@ -37903,6 +38004,7 @@
   "bell_2",
   "bell_3",
   "bg",
+  "blue_branch_0",
   "blue_branch_1",
   "blue_branch_2",
   "blue_branch_3",
@@ -38341,6 +38443,7 @@
   "flower",
   "game_menu_bg",
   "global_map_back",
+  "green_branch_0",
   "green_branch_1",
   "green_branch_2",
   "green_branch_3",
@@ -38820,6 +38923,7 @@
   "quest_prev_active",
   "quest_prev_disabled",
   "quest_prev_normal",
+  "red_branch_0",
   "red_branch_1",
   "red_branch_2",
   "red_branch_3",
@@ -38968,6 +39072,7 @@
   "wellimg_well_00",
   "wellimg_well_02",
   "wellimg_well_03",
+  "yellow_branch_0",
   "yellow_branch_1",
   "yellow_branch_2",
   "yellow_branch_3"
@@ -39006,6 +39111,7 @@
   "bell_1",
   "bell_2",
   "bell_3",
+  "blue_branch_0",
   "blue_branch_1",
   "blue_branch_2",
   "blue_branch_3",
@@ -39100,6 +39206,7 @@
   "fire_3",
   "flower",
   "game_menu_bg",
+  "green_branch_0",
   "green_branch_1",
   "green_branch_2",
   "green_branch_3",
@@ -39541,6 +39648,7 @@
   "quest_prev_active",
   "quest_prev_disabled",
   "quest_prev_normal",
+  "red_branch_0",
   "red_branch_1",
   "red_branch_2",
   "red_branch_3",
@@ -39588,6 +39696,7 @@
   "wellimg_well_00",
   "wellimg_well_02",
   "wellimg_well_03",
+  "yellow_branch_0",
   "yellow_branch_1",
   "yellow_branch_2",
   "yellow_branch_3"

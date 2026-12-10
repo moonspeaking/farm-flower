@@ -37,9 +37,8 @@
         var cv = document.getElementById("loadcv");
         var ctx = cv.getContext("2d");
         var W = 800, H = 600, POS_Y = 300; // loading pos_y из properties_ru.xml
-        // вредители экрана загрузки (loading/bugs «Цветка Стихий»): [время круга анимации move, с; кадров] — из properties.xml
-        var BUGS = { boar: [0.6, 11], bug: [0.6, 12], etti: [1, 11], frog: [0.6, 11], gusenica: [0.5, 11], helper: [1, 11], kloun: [0.5, 11],
-          krab: [0.4, 12], ladybird: [0.8, 11], lemur: [0.6, 11], parrot: [0.7, 11], pchela: [1, 11], snail: [1, 11], spirit: [1, 11], turtle: [0.6, 11] };
+        // Вредители из ресурсов первой локации и общих ресурсов: [время круга move, с; кадров] из properties.xml.
+        var BUGS = { helper: [1, 11], ladybird: [0.8, 11], pchela: [1, 11], snail: [1, 11], spirit: [1, 11] };
         var names = Object.keys(BUGS);
         var bugName = names[Math.floor(Math.random() * names.length)];
         var flower = new Image();

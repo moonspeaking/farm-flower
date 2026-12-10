@@ -2,7 +2,7 @@
 import { newQuestState, QuestState } from "./quests";
 import { Trophies, type TrophyState } from "./trophies";
 import { locationRules } from "./rules";
-import { currentProfile, saveKey, slotKey } from "./profiles";
+import { currentProfile, saveKey, SAVE_SLOTS, slotKey } from "./profiles";
 import type { ArriverState } from "./bugs";
 import type { Rules } from "./rules";
 
@@ -549,7 +549,7 @@ export class Game {
    * Автосохранение (slot = null — exe поле фермы /slots.dat, пишется само) или ручной слот 1…SAVE_SLOTS
    * (save_game, exe класс SavedSlots). Список слотов читает Game.slotInfo.
    */
-  save(plants: (PlantSave | null)[], slot: number | null = null) {
+  save(plants: (PlantSave | null)[], slot: number | null = null): boolean {
     this.savedPlants = plants;
     const data: SaveV3 = {
       version: 3, day: this.day, gold: this.gold, exp: this.exp, skills: this.skills,
@@ -562,8 +562,9 @@ export class Game {
     try {
       const key = slot === null ? saveKey(KEY3, this.profile) : slotKey(KEY3, this.profile, slot);
       localStorage.setItem(key, JSON.stringify(data));
+      return true;
     } catch {
-      // без хранилища (приватный режим) игра просто не сохраняется
+      return false;
     }
   }
 
@@ -572,10 +573,17 @@ export class Game {
     const id = currentProfile()?.id;
     if (!id) return false;
     try {
-      return !!(localStorage.getItem(saveKey(KEY3, id)) ?? localStorage.getItem(saveKey(KEY, id)));
+      return (localStorage.getItem(saveKey(KEY3, id)) ?? localStorage.getItem(saveKey(KEY, id))) !== null;
     } catch {
       return false;
     }
+  }
+
+  static hasManualSave() {
+    for (let slot = 1; slot <= SAVE_SLOTS; slot++) {
+      if (Game.slotInfo(slot)) return true;
+    }
+    return false;
   }
 
   /** Строка слота для списка (save_game/load_game): день, сложность и время записи; null — слот пуст. */
@@ -583,9 +591,13 @@ export class Game {
     const id = currentProfile()?.id;
     if (!id) return null;
     try {
-      const raw = slot === null ? localStorage.getItem(saveKey(KEY3, id)) : localStorage.getItem(slotKey(KEY3, id, slot));
-      if (!raw) return null;
-      const s = JSON.parse(raw) as SaveV3;
+      const raw = slot === null
+        ? localStorage.getItem(saveKey(KEY3, id)) ?? localStorage.getItem(saveKey(KEY, id))
+        : localStorage.getItem(slotKey(KEY3, id, slot));
+      if (raw === null) return null;
+      const s = JSON.parse(raw) as SaveV3 | Save;
+      if (!Number.isFinite(s.day)) return null;
+      if (s.version === 2 && slot === null) return { day: s.day, difficulty: "casual", at: 0 };
       if (s.version !== 3) return null;
       return { day: s.day, difficulty: s.difficulty ?? "casual", at: s.savedAt ?? 0 };
     } catch {
@@ -593,12 +605,21 @@ export class Game {
     }
   }
 
+  /** Ошибка чтения оставляет текущую игру и сохранение нетронутыми. */
+  static fromSave(rules: Rules, slot: number | null = null): Game | null {
+    const game = new Game(rules);
+    return game.load(slot) ? game : null;
+  }
+
   load(slot: number | null = null): boolean {
     try {
       const raw3 = slot === null ? localStorage.getItem(saveKey(KEY3, this.profile)) : localStorage.getItem(slotKey(KEY3, this.profile, slot));
-      if (raw3) {
+      if (raw3 !== null) {
         const s = JSON.parse(raw3) as SaveV3;
-        if (s.version !== 3) return false;
+        if (s.version !== 3 || !Number.isFinite(s.day) || !Number.isFinite(s.gold)) return false;
+        if (s.loc !== 1 && !Object.hasOwn(this.base.locations, s.loc)) return false;
+        const farm = s.farms[s.loc];
+        if (!Array.isArray(farm?.plants) || !Array.isArray(farm.boughtRidges)) return false;
         Object.assign(this, {
           day: s.day, gold: s.gold, exp: s.exp, skills: s.skills, kills: s.kills, gathered: s.gathered,
           attackSpecific: s.attackSpecific, productSpecific: s.productSpecific, tutorial: s.tutorial,
@@ -608,9 +629,10 @@ export class Game {
           owl: !!s.owl, medals: s.medals ?? {}, trophies: s.trophies ?? {}, difficulty: s.difficulty ?? "casual",
         });
         this.mergeOldMarks();
+        this.restoreCrabExam();
         // старый баг remove_items со списком имён («p_…; p_…») оставлял в инвентаре мусорный ключ
         for (const k of Object.keys(this.items)) if (k.includes(";")) delete this.items[k];
-        this.restore(s.farms[s.loc]);
+        this.restore(farm);
         // миграция старых сохранений: первый ящик бесплатный на всех фермах, раньше 3-я ферма стартовала с 0
         if (this.boxes < 1) this.boxes = 1;
         // сохранения до уровней совы: add_owl ставил только флаг owl — сова первой фермы первого уровня
@@ -649,6 +671,19 @@ export class Game {
       delete q.items;
       delete q.bugItems;
     }
+  }
+
+  /** Ранние сохранения хранили этап «Крабового жаркого» без журнала и ключа волн. */
+  private restoreCrabExam() {
+    const state = this.questStates[3];
+    if (!state?.enabled.exams?.includes("c3e")) return;
+    state.pestsKey = "stage3";
+    const location = "location_3";
+    const entry = (state.journal ??= {})[`${location}/exams`] ??= { person: "chief", location, quest: "exams", tasks: [] };
+    const claws = entry.tasks.find((task) => task.item === "crab_claw");
+    if (claws) claws.count ??= 60;
+    else entry.tasks.push({ item: "crab_claw", count: 60 });
+    if (!entry.tasks.some((task) => task.item === "pineapple_3")) entry.tasks.push({ item: "pineapple_3" });
   }
 
   /** Новая игра текущего игрока: его сохранение стирается. */

@@ -1,5 +1,5 @@
 // Грядка и растение на ней. Числа — из правил оригинала; допущения помечены.
-import { Container, Sprite, Texture } from "pixi.js";
+import { Container, Rectangle, Sprite, Texture } from "pixi.js";
 import { IconRow } from "./effects";
 import { Place, Rules, Vegetation } from "./rules";
 import type { Game, PlantSave } from "./state";
@@ -92,7 +92,7 @@ export interface RidgeEvents {
   spareDry(ridge: RidgeView): boolean;
   /** Окно быстрого сбора (плод ждёт дольше секунды) или быстрого полива (растение хочет пить дольше секунды) закрылось без действия. */
   windowMissed(kind: "gather" | "pour"): void;
-  /** Растение погибло: «засохло» или «съедено». */
+  /** Растение погибло или вернулось на предыдущую стадию. */
   died(ridge: RidgeView, reason: "thirst" | "eaten"): void;
   /** Растение ушло на следующую стадию. */
   grew(ridge: RidgeView): void;
@@ -165,7 +165,14 @@ export class RidgeView extends Container {
     // бочка днём — только над растением, которому нужен полив
     const pour = this.day && this.thirsty;
     this.ground.cursor = pour ? "pour" : this.day || planted ? "default" : "buy";
-    if (this.plant) this.plant.view.cursor = pour ? "pour" : "default";
+    if (this.plant) {
+      this.plant.view.cursor = pour ? "pour" : "default";
+      if (this.isRoot(this.plant.def)) this.plant.view.eventMode = pour ? "static" : "none";
+    }
+  }
+
+  private isRoot(def: Vegetation) {
+    return this.place.plain && def.nodes.length === 0;
   }
 
   /** Запас жизни: life из XML и умение «фермерство» (vegetation_life). */
@@ -178,11 +185,13 @@ export class RidgeView extends Container {
   setPlant(name: string, save?: PlantSave) {
     this.clearPlant();
     const def = this.rules.vegetations[name];
+    const root = this.isRoot(def);
     const view = image(name);
     // image_offset из XML — сдвиг картинки растения от точки опоры
     view.position.set(this.anchorPoint[0] + def.image_offset[0], this.anchorPoint[1] + def.image_offset[1]);
     view.eventMode = "static";
-    view.hitArea = alphaHit(name, 2);
+    // У корня отростка почти прозрачная картинка: нажимать для полива нужно по области вокруг капель.
+    view.hitArea = root ? new Rectangle(-24, -18, 48, 48) : alphaHit(name, 2);
     view.on("pointertap", () => this.events.tap(this));
     view.on("pointerover", () => this.events.hover(this));
     this.plantLayer.addChild(view);
@@ -192,7 +201,7 @@ export class RidgeView extends Container {
     // смещение (0; −10) в данных — центр ряда капель, а не нижний край: картинка капли 20 × 34, ряд центрируется по этой точке (exe 0x425860)
     const base = this.anchorPoint[1] + hungerOffset[1] + tex("drop").height / 2;
     const bottom = view.y + view.height;
-    this.drops.y = Math.max(base, bottom - 10); // низкие растения остаются на стандартном смещении, высокие — капли встают у их основания
+    this.drops.y = root ? base : Math.max(base, bottom - 10);
     const dry = new Sprite(silhouette(name));
     dry.eventMode = "none";
     dry.alpha = 0;
@@ -342,7 +351,9 @@ export class RidgeView extends Container {
   }
 
   private die(reason: "thirst" | "eaten") {
-    this.clearPlant();
+    const previous = this.plant?.def.degrade_to_vegetation;
+    if (previous && this.rules.vegetations[previous]) this.setPlant(previous);
+    else this.clearPlant();
     this.events.died(this, reason);
     return true;
   }

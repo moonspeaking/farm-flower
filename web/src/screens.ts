@@ -84,7 +84,7 @@ export function saveLoadScreen(
   parent: Container,
   rules: Rules,
   mode: "save" | "load",
-  actions: { pick(slot: number | null): void; close(): void; /** Спрашивать «текущая игра будет потеряна» (load из меню игры). */ confirm?: boolean },
+  actions: { pick(slot: number | null): boolean; close(): void; /** Спрашивать «текущая игра будет потеряна» (load из меню игры). */ confirm?: boolean },
 ): () => void {
   const t = rules.texts;
   const ss = t.save_slot ?? {};
@@ -137,7 +137,7 @@ export function saveLoadScreen(
       line.anchor.set(0.5, 0);
       line.position.set(137, slot === null ? 4 : 6);
       row.addChild(line);
-      if (info) {
+      if (info?.at) {
         const date = pop(fmt(ss.text, when(info.at)), "TC4_16_en", COLOR.black, { align: "center" });
         date.anchor.set(0.5, 0);
         date.position.set(137, slot === null ? 18 : 23);
@@ -168,13 +168,21 @@ export function saveLoadScreen(
   back.position.set(73 + 137, 397 + 17);
   box.addChild(back);
 
+  const error = (body: string) => dialog(layer, {
+    body,
+    buttons: [{ text: t.buttons.ok || "OK", value: "ok" }],
+  });
   const pick = async (slot: number | null) => {
     if (mode === "save") {
       if (Game.slotInfo(slot)) {
         const ok = await dialog(layer, { body: ss.confirm || "Перезаписать?", buttons: [{ text: t.buttons.yes || "Да", value: "ok" }, { text: t.buttons.no || "Нет", value: "no" }] });
         if (ok !== "ok") return;
       }
-      actions.pick(slot);
+      if (!alive) return;
+      if (!actions.pick(slot)) {
+        await error("Не удалось сохранить игру. Проверьте, доступно ли хранилище браузера.");
+        return;
+      }
       render();
       toast(box, ss.successfully_saved || "Игра успешно сохранена.", 208, 380);
       return;
@@ -183,8 +191,9 @@ export function saveLoadScreen(
       const ok = await dialog(layer, { body: ls.confirm || "Ваша текущая игра будет потеряна. Продолжить?", buttons: [{ text: t.buttons.yes || "Да", value: "ok" }, { text: t.buttons.no || "Нет", value: "no" }] });
       if (ok !== "ok") return;
     }
-    dispose();
-    actions.pick(slot);
+    if (!alive) return;
+    if (actions.pick(slot)) dispose();
+    else await error("Не удалось загрузить сохранение. Выберите другой слот.");
   };
 
   parent.addChild(layer);

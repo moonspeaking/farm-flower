@@ -118,7 +118,8 @@ DIRECTIONS = ("down", "right", "right_down", "right_up", "up")
 
 VEG_FIELDS = {"price_buy": int, "price_sell": int, "life": int, "hunger_min": float, "hunger_max": float,
               "min_product_delay": float, "max_product_delay": float, "upgrade": int,
-              "upgrade_to_vegetation": str, "image_offset": "vec", "exp_for_pour": int, "can_attack": "bool"}
+              "upgrade_to_vegetation": str, "degrade_to_vegetation": str,
+              "image_offset": "vec", "exp_for_pour": int, "can_attack": "bool"}
 
 
 def vec(s):
@@ -479,7 +480,7 @@ def node_products(el):
 
 
 def collect_vegetations(seeds, veg_root, prod_root, vegetations, products):
-    """Растения посева и те, во что они вырастают, + их продукты (накапливаются в общих словарях)."""
+    """Растения посева, все стадии их роста и увядания и их продукты."""
     queue = list(seeds)
     while queue:
         name = queue.pop(0)
@@ -492,9 +493,10 @@ def collect_vegetations(seeds, veg_root, prod_root, vegetations, products):
         v["probabilities"] = [float(p.attrib.get("probability", 1)) for p in el.find("products")]
         v["node_products"] = node_products(el)
         vegetations[name] = v
-        nxt = v.get("upgrade_to_vegetation")
-        if nxt and veg_root.find(nxt) is not None:
-            queue.append(nxt)
+        for field in ("upgrade_to_vegetation", "degrade_to_vegetation"):
+            target = v.get(field)
+            if target and veg_root.find(target) is not None:
+                queue.append(target)
     for v in vegetations.values():
         for p in v["products"] + [q["product"] for n in v["node_products"] if n for q in n]:
             if p in products:
@@ -1015,10 +1017,11 @@ def main():
     # ---------------- картинки
     out_img = web / "public" / "img"
     out_img.mkdir(parents=True, exist_ok=True)
+    res = resource_paths(xml_dir / "resource.xml")
     names = dict(IMAGES)
     names.update(trophy_names)
     for v in vegetations:
-        names[v] = f"vegetations/{v}"
+        names[v] = res.get(f"root/vegetations/{v}", f"vegetations/{v}")
     for p in products:
         names[p] = f"products/{p}"
     all_quests = [quests] + [loc["quests"] for loc in rules["locations"].values()]
@@ -1091,7 +1094,6 @@ def main():
             names[f"need_{item}"] = f"game/towns/quests/miniimages/need/{item}"
     # картинки колодцев по resource.xml: root/obstacles/<колодец> (у 2–5-й локаций — empty) и «ведро» root/<ведро>/pail|water|mask
     # (у 2–5-й локаций это и есть видимый фонтан, родник, акведук). Где ведро стоит — game_screen/well_ctrl/<ведро>.
-    res = resource_paths(xml_dir / "resource.xml")
     well_ctrl = next(e for e in props.iter("well_ctrl") if len(e))
     for loc in [rules] + list(rules["locations"].values()):
         for name, it in loc.get("well_items", {}).items():

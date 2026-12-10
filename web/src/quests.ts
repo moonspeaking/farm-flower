@@ -260,6 +260,7 @@ export class QuestEngine {
           };
           break;
         case "restore_state":
+          st.pestsKey = st.stored?.limits?.pestsKey;
           if (st.stored) {
             const v = st.stored;
             Object.assign(g, { gold: v.gold, water: v.water, barrels: v.barrels, boxes: v.boxes, well: v.well, wellLevel: v.wellLevel ?? (v.well ? 1 : 0) });
@@ -270,7 +271,7 @@ export class QuestEngine {
             if (v.limits) {
               const { wellBuy, helper, ...rest } = v.limits;
               g.wellBuy = wellBuy;
-              Object.assign(st, { pestsKey: undefined, ridgeCap: undefined, saleCap: undefined, maxBarrels: undefined, maxBoxes: undefined, waterBuy: undefined, manualWork: undefined }, rest);
+              Object.assign(st, { ridgeCap: undefined, saleCap: undefined, maxBarrels: undefined, maxBoxes: undefined, waterBuy: undefined, manualWork: undefined }, rest);
               // exe 0x47f9e0: +0x9c хранит наличие Робина; restore удаляет или создаёт его заново
               if (helper !== undefined) g.helper = helper;
             }

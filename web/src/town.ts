@@ -7,7 +7,7 @@ import type { Game } from "./state";
 import { Talk } from "./talk";
 import { Reminder, type Tutorial } from "./tutorial";
 import { QuestScreen } from "./questscreen";
-import { COLOR, image, pop, roundButton, textButton, toast, H, W } from "./ui";
+import { COLOR, hasImage, image, pop, roundButton, textButton, toast, H, W } from "./ui";
 
 export interface TownEvents {
   toFarm(): void;
@@ -49,6 +49,7 @@ export class Town extends Container {
     // персонажи — quest_holders первой локации; ниже на экране — ближе
     const holders = Object.entries(rules.holders).sort((a, b) => a[1].position[1] - b[1].position[1]);
     for (const [name, h] of holders) {
+      if (!hasImage(`holder_${name}`)) continue;
       const s = image(`holder_${name}`);
       s.position.set(h.position[0], h.position[1]);
       // персонажи стоят у нижнего края экрана: подрезанные снизу позиции поднимаем, чтобы были видны целиком
@@ -120,14 +121,24 @@ export class Town extends Container {
 
   /** Есть персонаж с доступным заданием. */
   hasQuests() {
-    return Object.keys(this.people).some((name) => this.quests.available(name).length > 0);
+    return this.quests.available("hero").length > 0 || Object.keys(this.people).some((name) => this.quests.available(name).length > 0);
   }
 
   /** Город показали игроку: слуга с заданием — подсказка town_talker (первый раз). */
   entered() {
+    if (this.continueHeroDialogue()) return;
     // подсказки про персонажей — часть обучения первой локации, в остальных городах их нет
     if (this.rules.location !== 1 || !this.quests.available("old_servant").length) return;
     this.tut.show("town_talker", 0, 0);
+  }
+
+  /** Реплики Айрис в финале продолжают разговор автоматически: у неё нет фигуры в городе. */
+  private continueHeroDialogue() {
+    if (this.busy) return false;
+    const part = this.quests.available("hero")[0];
+    if (!part) return false;
+    void this.startTalk("hero", part);
+    return true;
   }
 
   /** Персонаж стоит в городе, только когда у него есть задание (сыщик «приезжает» на следующий день и т. д.). */
@@ -278,6 +289,7 @@ export class Town extends Container {
     this.events.saved();
     const to = this.quests.takeTravel();
     if (to) return this.events.travel(to);
+    if (this.continueHeroDialogue()) return;
     // после первого разговора — на ферму (town_show_farm_baloon)
     this.tut.show("town_show_farm_baloon", 630, 60);
   }

@@ -12,9 +12,11 @@ export interface Vegetation {
   hunger_max: number;
   min_product_delay: number;
   max_product_delay: number;
-  /** Сколько плодов собрать до перехода на следующую стадию (-1 — последняя стадия). */
+  /** Сколько раз полить жаждущее растение до перехода на следующую стадию (-1 — последняя стадия). */
   upgrade: number;
   upgrade_to_vegetation?: string;
+  /** Стадия, которая остаётся после засыхания или гибели от укусов. */
+  degrade_to_vegetation?: string;
   image_offset: [number, number];
   nodes: [number, number][];
   products: string[];

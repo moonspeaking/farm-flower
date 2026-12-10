@@ -32,3 +32,13 @@ export function watchUpdates(opts: { idle: () => boolean; beforeReload: () => vo
   });
   void sw.getRegistration().then((r) => r?.update().catch(() => undefined));
 }
+
+/** Активный service worker уже скачал первую локацию. Остальные можно скачивать в фоне. */
+export function cacheRemainingLocations() {
+  const sw = navigator.serviceWorker;
+  if (!sw) return;
+  const download = () => sw.controller?.postMessage({ type: "CACHE_REMAINING_LOCATIONS" });
+  sw.addEventListener("controllerchange", download);
+  window.addEventListener("online", download);
+  download();
+}

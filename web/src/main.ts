@@ -3,7 +3,7 @@ import { Application, Container, Graphics } from "pixi.js";
 import { audio } from "./audio";
 import { installCursors } from "./cursors";
 import { offerInstall } from "./install";
-import { watchUpdates } from "./update";
+import { cacheRemainingLocations, watchUpdates } from "./update";
 import { currentProfile, profiles } from "./profiles";
 import { newUserDialog, selectUserScreen } from "./users";
 import { loadParticles } from "./particles";
@@ -19,7 +19,7 @@ import { WorldMap } from "./worldmap";
 import { loadFonts, setTextAspect } from "./popfont";
 import { creditsScreen } from "./credits";
 import { aboutScreen, comicsScreen, gameMenu, highscoresScreen, optionsScreen, pauseOverlay, recordScore, saveLoadScreen, trophyAwardPopup, trophyRoomScreen } from "./screens";
-import { H, hasImages, loadImages, setSharp, unloadImages, W } from "./ui";
+import { dialog, H, hasImages, loadImages, setSharp, unloadImages, W } from "./ui";
 
 async function main() {
   const app = new Application();
@@ -56,16 +56,19 @@ async function main() {
   document.title = rules.texts.title;
   loader?.done();
   offerInstall();
+  cacheRemainingLocations();
   watchUpdates({ idle: () => !game, beforeReload: () => curFarm()?.persist() });
 
   // экран оригинала 800×600 вписывается в окно с полями (телефон в альбомной ориентации)
   const world = new Container();
   app.stage.addChild(world);
+  let onMainMenu = true;
   const fit = () => {
-    const k = Math.min(app.screen.width / W, app.screen.height / H);
-    if (audio.options.wide) {
+    const { width, height } = app.screen;
+    const k = Math.min(width / W, height / H);
+    if (audio.options.wide && (!onMainMenu || width >= height)) {
       // «Широкий экран»: на всё окно, масштаб по осям свой (как оригинал на весь экран)
-      const kx = app.screen.width / W, ky = app.screen.height / H;
+      const kx = width / W, ky = height / H;
       world.scale.set(kx, ky);
       setTextAspect(ky / kx);
       setSharp(Math.min(kx, ky) * devicePixelRatio >= 1.75);
@@ -75,7 +78,7 @@ async function main() {
     world.scale.set(k);
     setTextAspect(1);
     setSharp(k * devicePixelRatio >= 1.75);
-    world.position.set((app.screen.width - W * k) / 2, (app.screen.height - H * k) / 2);
+    world.position.set((width - W * k) / 2, (height - H * k) / 2);
   };
   fit();
   app.renderer.on("resize", fit);
@@ -162,9 +165,14 @@ async function main() {
     closeComic = null;
     comicOverlay.removeChildren().forEach((c) => c.destroy({ children: true }));
     for (const c of world.children) if (c !== frame && c !== worldTut && c !== comicOverlay) c.visible = c === scene;
+    const nextIsMainMenu = scene === menu;
+    if (onMainMenu !== nextIsMainMenu) {
+      onMainMenu = nextIsMainMenu;
+      fit();
+    }
   };
 
-  /** Картинки локации n (вредители, фоны, портреты) грузятся при первом заходе — так в памяти нет неиспользуемых локаций; на это время виден экран загрузки. */
+  /** Картинки локации n попадают в память при входе, даже если service worker уже скачал их в фоне. */
   const ensureLocation = async (n: number) => {
     const names = rules.location_images[String(n)] ?? [];
     if (hasImages(names)) return;
@@ -176,6 +184,11 @@ async function main() {
       screen?.done();
     }
   };
+
+  const showLocationError = () => dialog(world, {
+    body: "Не удалось загрузить локацию. Проверьте подключение к интернету и попробуйте снова.",
+    buttons: [{ text: rules.texts.buttons.ok || "OK", value: "ok" }],
+  });
 
   // есть ли у города выгруженной локации ещё квесты (карта показывает значок только у городов с квестами)
   const questsLeft: Record<number, boolean> = {};
@@ -264,12 +277,20 @@ async function main() {
   let comicsQueue: Promise<void> = Promise.resolve();
   const playComic = (key: string) => {
     closeComic?.(); // если предыдущий комикс ещё висит, закрываем его — иначе очередь встанет
-    comicsQueue = comicsQueue.then(async () => {
+    const shown = comicsQueue.then(async () => {
       world.setChildIndex(comicOverlay, world.children.length - 1);
-      await comicsScreen(comicOverlay, rules, key, (close) => { closeComic = close; });
-      closeComic = null;
+      try {
+        await comicsScreen(comicOverlay, rules, key, (close) => { closeComic = close; });
+        return true;
+      } catch (error) {
+        console.warn(`Не удалось загрузить комикс ${key}`, error);
+        return false;
+      } finally {
+        closeComic = null;
+      }
     });
-    return comicsQueue;
+    comicsQueue = shown.then(() => undefined);
+    return shown;
   };
   if (import.meta.env.DEV) Object.assign(window, {
     __comics: (key: string) => playComic(key), // отладка: показать комикс
@@ -280,6 +301,9 @@ async function main() {
     entering = true;
     try {
       await ensureLocation(n);
+    } catch {
+      await showLocationError();
+      return;
     } finally {
       entering = false;
     }
@@ -297,35 +321,41 @@ async function main() {
       void comicsQueue.then(async () => {
         if (g.marks.includes(`comix_${n}`)) return;
         g.marks.push(`comix_${n}`);
-        await playComic(String(n));
+        if (!(await playComic(String(n)))) g.marks = g.marks.filter((mark) => mark !== `comix_${n}`);
       });
     }
   };
 
   const levelsOf = (g: Game) => Object.fromEntries(Object.entries(g.trophies).map(([k, v]) => [k, v.level]));
   const menu = new Menu(rules, {
-    hasSave: () => Game.hasSave(),
     options: () => optionsScreen(world, rules, () => undefined),
     highscores: () => highscoresScreen(world, rules, () => undefined),
     trophies: () => {
-      const saved = new Game(rules);
-      if (Game.hasSave()) saved.load();
-      void trophyRoomScreen(world, rules, levelsOf(saved), () => undefined);
+      const saved = Game.fromSave(rules);
+      void trophyRoomScreen(world, rules, saved ? levelsOf(saved) : {}, () => undefined);
     },
     about: () => void aboutScreen(world, rules),
     credits: () => void creditsScreen(world, rules, () => undefined),
-    play: (fresh, difficulty, slot) => void start(fresh, difficulty, slot ?? null),
+    play: (fresh, difficulty, slot) => start(fresh, difficulty, slot),
     userName: () => currentProfile()?.name ?? null,
     changeUser: () => selectUserScreen(world, rules, () => menu.refreshUser()),
   });
-  const start = async (fresh: boolean, difficulty: Difficulty = "casual", slot: number | null = null) => {
+  const start = (fresh: boolean, difficulty: Difficulty = "casual", slot: number | null = null): boolean => {
+    const g = fresh ? new Game(rules) : Game.fromSave(rules, slot);
+    if (!g) return false;
+    if (fresh) g.difficulty = difficulty;
+    void openGame(g, fresh);
+    return true;
+  };
+  const openGame = async (g: Game, fresh: boolean) => {
+    try {
+      await ensureLocation(g.loc);
+      await loadImages(rules.lazy_images.map);
+    } catch {
+      await showLocationError();
+      return;
+    }
     if (fresh) Game.clearSave();
-    const g = new Game(rules);
-    if (slot !== null) {
-      if (!g.load(slot)) return; // слот не читается — остаёмся в меню
-    } else if (!fresh) g.load();
-    else g.difficulty = difficulty;
-    await ensureLocation(g.loc);
     for (const f of Object.values(farms)) f.destroy({ children: true });
     for (const t of Object.values(towns)) t.destroy({ children: true });
     worldMap?.destroy({ children: true });
@@ -338,7 +368,6 @@ async function main() {
     worldTut = new Tutorial(rules, g, () => audio.options.warnings);
     build(g, g.loc);
     dropOthers(g.loc);
-    await loadImages(rules.lazy_images.map); // карта мира нужна только в игре, не в меню
     worldMap = new WorldMap(rules, g, {
       openTown: (n) => enter(g, n, "town"),
       openFarm: (n) => enter(g, n, "farm"),
@@ -375,8 +404,9 @@ async function main() {
       confirm: mode === "load",
       pick: (slot) => {
         if (mode === "save") return f.persist(slot);
-        closeMenu?.(); // меню закрывается — загруженная игра начинается
-        void start(false, undefined, slot);
+        if (!start(false, undefined, slot)) return false;
+        closeMenu?.();
+        return true;
       },
       close: () => (slotsClose = null),
     });

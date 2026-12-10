@@ -288,8 +288,9 @@ export class Farm extends Container {
     this.buildRidges();
     game.countPlants = (n) => this.ridges.filter((r) => r.plant?.name === n).length;
     game.savedPlants.forEach((p, i) => p && this.ridges[i]?.setPlant(p.name, p));
+    this.restoreIdolBranches();
     // veg_name грядки — слот: квест add_vegetation сажает растение на грядку той же семьи (addVegetation).
-    // Дерево-идол и ветки в 5-й локации появляются по ходу квестов (stihii сажает idol_tree, цепочка меток
+    // Дерево-идол и ветки в 5-й локации появляются по ходу квестов (flower сажает idol_tree, цепочка меток
     // treemark_2…6 — ветки), а не стоят с начала: иначе сбор плода открыл бы финал (mega_fruit) сразу по
     // прибытии, минуя цепочку отростков. Ранее здесь была предпосадка — предположение по данным, от него
     // отказались (порядок квестов нарушался, проверено прогоном).
@@ -326,6 +327,23 @@ export class Farm extends Container {
     this.ridges.length = 0;
     this.buildRidges();
     saved.forEach((p, i) => p && this.ridges[i]?.setPlant(p.name, p));
+  }
+
+  /** Старые сохранения могли потерять выданные квестом отростки при засыхании. */
+  private restoreIdolBranches() {
+    if (this.rules.location !== 5) return;
+    const granted: Record<string, string> = {
+      blue_branch_1: "treemark_3",
+      green_branch_1: "treemark_4",
+      red_branch_1: "treemark_5",
+      yellow_branch_1: "treemark_6",
+    };
+    for (const ridge of this.ridges) {
+      const name = ridge.place.veg;
+      if (ridge.plant || !name || !granted[name] || !this.game.hasMark(granted[name])) continue;
+      const root = this.rules.vegetations[name]?.degrade_to_vegetation;
+      if (root && this.rules.vegetations[root]) ridge.setPlant(root);
+    }
   }
 
   // ================================================================ режимы
@@ -677,6 +695,10 @@ export class Farm extends Container {
       died: (ridge, reason) => {
         audio.play("vegetation_die");
         const at = { x: ridge.x + ridge.anchorPoint[0], y: ridge.y - 20 }; // координаты фермы (toGlobal дал бы экранные)
+        if (ridge.plant) {
+          toast(this.ui, "Отросток ослаб. Полейте его.", at.x, at.y);
+          return;
+        }
         toast(this.ui, reason === "thirst" ? "Растение засохло" : "Растение съедено", at.x, at.y);
         this.game.trophyBook.plantDied(reason);
       },
@@ -1000,8 +1022,15 @@ export class Farm extends Container {
   /** Денег не хватает ни на одно из доступных растений. */
   private cantAffordSeed() {
     const g = this.game;
-    const seeds = g.hasMark("shop_vegetation") ? g.seeds : g.seeds.filter((s) => this.rules.start.vegetations.includes(s));
-    return g.gold < Math.min(...seeds.map((s) => g.buyPrice(this.rules.vegetations[s].price_buy)));
+    return g.gold < Math.min(...this.availableSeeds().map((s) => g.buyPrice(this.rules.vegetations[s].price_buy)));
+  }
+
+  /** До открытия магазина ограничен ассортимент первой фермы, где растёт стартовый цветок. */
+  private availableSeeds() {
+    const g = this.game;
+    return g.loc === 1 && !g.hasMark("shop_vegetation")
+      ? g.seeds.filter((seed) => this.rules.start.vegetations.includes(seed))
+      : g.seeds;
   }
 
   private waterRidge(r: RidgeView, free = false) {
@@ -1343,14 +1372,14 @@ export class Farm extends Container {
     toast(this.ui, this.rules.texts.desc.not_enough_money ?? "Недостаточно денег");
   }
 
-  /** Выбор растения для пустой грядки: набор buy_vegetation_set локации (остальные — с 7-го дня, метка shop_vegetation). */
+  /** Выбор растения для пустой грядки из доступных семян локации. */
   private async chooseSeed(r: RidgeView) {
     const t = this.rules.texts;
     const g = this.game;
     const content = new Container();
     const step = 150;
     let close: (v: string) => void = () => {};
-    const seeds = g.hasMark("shop_vegetation") ? g.seeds : g.seeds.filter((s) => this.rules.start.vegetations.includes(s));
+    const seeds = this.availableSeeds();
     seeds.forEach((seed, i) => {
       const def = this.rules.vegetations[seed];
       const card = new Container();
@@ -1745,7 +1774,7 @@ export class Farm extends Container {
   /** Автосохранение или запись текущей фермы в ручной слот 1…5 (из меню игры, exe SavedSlots). */
   persist(slot: number | null = null) {
     const plants: (PlantSave | null)[] = this.ridges.map((r) => r.savePlant());
-    this.game.save(plants, slot);
+    return this.game.save(plants, slot);
   }
 
   /** Для отладки из консоли. */
