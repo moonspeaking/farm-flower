@@ -85,6 +85,7 @@ interface SaveV3 {
   tutorial: string[];
   loc: number;
   farms: Record<number, FarmState>;
+  nextWaves?: Record<number, number>;
   weapons?: string[];
   /** Робин: общий для всех ферм; в старых сохранениях флаг лежал в questStates. */
   helper?: boolean;
@@ -555,6 +556,7 @@ export class Game {
       version: 3, day: this.day, gold: this.gold, exp: this.exp, skills: this.skills,
       kills: this.kills, gathered: this.gathered, attackSpecific: this.attackSpecific, productSpecific: this.productSpecific,
       tutorial: this.tutorial, loc: this.loc, farms: { ...this.farms, [this.loc]: this.snapshot(plants) },
+      nextWaves: Object.fromEntries(Object.entries(this.arrivers).map(([location, wave]) => [location, wave.next])),
       questStates: this.questStates, world: this.world, marks: this.marks, items: this.items, bugItems: this.bugItems,
       weapons: this.weapons, helper: this.helper, owl: this.owl, medals: this.medals, trophies: this.trophies, difficulty: this.difficulty,
       savedAt: Date.now(),
@@ -628,8 +630,12 @@ export class Game {
           helper: !!s.helper || Object.values(s.questStates).some((q) => q.helper === true),
           owl: !!s.owl, medals: s.medals ?? {}, trophies: s.trophies ?? {}, difficulty: s.difficulty ?? "casual",
         });
+        this.arrivers = Object.fromEntries(Object.entries(s.nextWaves ?? {})
+          .filter(([, next]) => Number.isInteger(next) && next >= 0)
+          .map(([location, next]) => [location, { next, groups: [], wait: 0 }]));
         this.mergeOldMarks();
         this.restoreCrabExam();
+        this.restoreDoctorQuest();
         // старый баг remove_items со списком имён («p_…; p_…») оставлял в инвентаре мусорный ключ
         for (const k of Object.keys(this.items)) if (k.includes(";")) delete this.items[k];
         this.restore(farm);
@@ -673,7 +679,7 @@ export class Game {
     }
   }
 
-  /** Ранние сохранения хранили этап «Крабового жаркого» без журнала и ключа волн. */
+  /** Восстанавливаем журнал, волну и лимит выпадения незавершённого «Крабового жаркого». */
   private restoreCrabExam() {
     const state = this.questStates[3];
     if (!state?.enabled.exams?.includes("c3e")) return;
@@ -681,9 +687,22 @@ export class Game {
     const location = "location_3";
     const entry = (state.journal ??= {})[`${location}/exams`] ??= { person: "chief", location, quest: "exams", tasks: [] };
     const claws = entry.tasks.find((task) => task.item === "crab_claw");
-    if (claws) claws.count ??= 60;
+    if (claws) claws.count = 60;
     else entry.tasks.push({ item: "crab_claw", count: 60 });
     if (!entry.tasks.some((task) => task.item === "pineapple_3")) entry.tasks.push({ item: "pineapple_3" });
+    this.bugItems.crab_claw = Math.max(0, 60 - (this.items.crab_claw ?? 0));
+  }
+
+  /** Принятое задание доктора могло остаться без записи в журнале и лимита выпадения. */
+  private restoreDoctorQuest() {
+    const state = this.questStates[3];
+    if (!state?.enabled.weapon?.includes("wait")) return;
+    const location = "location_3";
+    const entry = (state.journal ??= {})[`${location}/weapon`] ??= { person: "traveller", location, quest: "weapon", tasks: [] };
+    const horns = entry.tasks.find((task) => task.item === "small_bug_jaw");
+    if (horns) horns.count = 8;
+    else entry.tasks.push({ item: "small_bug_jaw", count: 8 });
+    this.bugItems.small_bug_jaw = Math.max(0, 8 - (this.items.small_bug_jaw ?? 0));
   }
 
   /** Новая игра текущего игрока: его сохранение стирается. */

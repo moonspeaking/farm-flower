@@ -925,11 +925,10 @@ export class Farm extends Container {
   /** Предмет выпадает, только пока квест разрешил (enable_bug_item count). */
   private dropItem(item: string, x: number, y: number) {
     const g = this.game;
-    let left = g.bugItems[item] ?? 0;
     // Старые сохранения: задание уже требует предмет (например, 60 клешней краба), а лимит падения
     // не сохранился — досчитываем его по журналу, иначе предмет невозможно получить.
     const need = g.itemNeed(item);
-    if (left < need) left = g.bugItems[item] = need;
+    const left = item === "crab_claw" ? need : Math.max(g.bugItems[item] ?? 0, need);
     if (left <= 0) return;
     g.bugItems[item] = left - 1;
     g.items[item] = (g.items[item] ?? 0) + 1;
@@ -939,6 +938,7 @@ export class Farm extends Container {
     this.ui.addChild(icon);
     let t = 0;
     const fly = () => {
+      if (icon.destroyed) return;
       t += 1 / 60;
       icon.y -= 1;
       icon.alpha = 1 - t;
@@ -946,7 +946,10 @@ export class Farm extends Container {
       requestAnimationFrame(fly);
     };
     requestAnimationFrame(fly);
-    toast(this.ui, `+1 (${g.items[item]})`, x, y - 60);
+    const count = `+1 (${g.items[item]})`;
+    const message = item === "crab_claw" ? `Клешня краба ${count}`
+      : item === "small_bug_jaw" ? `Рога рогача ${count}` : count;
+    toast(this.ui, message, x, y - 60);
   }
 
   /**

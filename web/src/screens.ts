@@ -1,5 +1,6 @@
 // Экраны оболочки: меню игры (game_menu), слоты сохранений (save_game/load_game), опции, рекорды, пауза.
 import { Container, Graphics, Rectangle } from "pixi.js";
+import { version } from "../package.json";
 import { audio } from "./audio";
 import { Game, type Difficulty } from "./state";
 import { rgb } from "./popfont";
@@ -488,6 +489,9 @@ export function continueDayOverlay(parent: Container, rules: Rules, actions: { r
 
 // ---------------------------------------------------------------- об игре
 
+const buildNumber = import.meta.env.VITE_BUILD_NUMBER;
+const gameVersion = buildNumber ? `${version}+${buildNumber}` : `${version} (локальная сборка)`;
+
 /** Страницы свитка «Об игре»: как играть, что откуда открывается, управление, авторство. Без кавычек-ёлочек и тире — их нет в растровых шрифтах. */
 const ABOUT_PAGES: { title: string; body: string }[] = [
   {
@@ -515,6 +519,7 @@ const ABOUT_PAGES: { title: string; body: string }[] = [
   {
     title: "Об игре",
     body:
+      `Версия игры ${gameVersion}\n\n` +
       "Ферма Айрис (Magic Farm) для браузера. Это личный порт: картинки и анимации взяты из оригинальной игры.\n" +
       "Автор порта: moonspeaking\ngithub.com/moonspeaking/farm-flower",
   },

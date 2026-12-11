@@ -100,7 +100,27 @@ test("an accepted crab exam recovers its journal and waves from an older save", 
     { item: "pineapple_3" },
   ]);
   assert.equal(loaded.items.crab_claw, 57);
+  assert.equal(loaded.bugItems.crab_claw, 3);
   assert.equal(loaded.itemNeed("crab_claw"), 3);
+});
+
+test("loading the crab exam repairs a journal with the wrong claw count", () => {
+  const game = new Game(rules);
+  game.switchLocation(3);
+  game.quests.enabled.exams = ["c3e"];
+  game.quests.journal = {
+    "location_3/exams": {
+      person: "chief", location: "location_3", quest: "exams", tasks: [{ item: "crab_claw", count: 1 }],
+    },
+  };
+  game.items.crab_claw = 1;
+  game.bugItems.crab_claw = 0;
+  game.save([]);
+
+  const loaded = Game.fromSave(rules);
+  assert.equal(loaded.items.crab_claw, 1);
+  assert.equal(loaded.bugItems.crab_claw, 59);
+  assert.equal(loaded.itemNeed("crab_claw"), 59);
 });
 
 test("loading a save before accepting the crab exam does not enable drops", () => {
@@ -112,4 +132,31 @@ test("loading a save before accepting the crab exam does not enable drops", () =
   const loaded = Game.fromSave(rules);
   assert.equal(loaded.quests.pestsKey, undefined);
   assert.equal(loaded.itemNeed("crab_claw"), 0);
+});
+
+test("loading an accepted doctor quest restores the remaining horns and the farm's next wave", () => {
+  const game = new Game(rules);
+  game.switchLocation(3);
+  game.quests.enabled.weapon = ["wait"];
+  game.items.small_bug_jaw = 5;
+  game.arrivers[3] = { next: 10, groups: [{ bugs: ["krab"], delay: 0, wait: 0 }], wait: 1 };
+  game.save([]);
+
+  const loaded = Game.fromSave(rules);
+  assert.deepEqual(loaded.arrivers[3], { next: 10, groups: [], wait: 0 });
+  assert.deepEqual(loaded.quests.journal["location_3/weapon"].tasks, [{ item: "small_bug_jaw", count: 8 }]);
+  assert.equal(loaded.items.small_bug_jaw, 5);
+  assert.equal(loaded.bugItems.small_bug_jaw, 3);
+  assert.equal(loaded.itemNeed("small_bug_jaw"), 3);
+});
+
+test("loading before the doctor assigns the quest does not enable horn drops", () => {
+  const game = new Game(rules);
+  game.switchLocation(3);
+  game.quests.enabled.weapon = ["talk"];
+  game.save([]);
+
+  const loaded = Game.fromSave(rules);
+  assert.equal(loaded.itemNeed("small_bug_jaw"), 0);
+  assert.equal(loaded.bugItems.small_bug_jaw, undefined);
 });
