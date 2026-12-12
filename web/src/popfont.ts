@@ -54,6 +54,8 @@ export interface PopOptions {
   align?: "left" | "center" | "right";
   /** Ширина, после которой строки переносятся по словам. */
   wrap?: number;
+  /** Максимальная ширина блока после поправки на пропорции экрана. */
+  maxDisplayWidth?: number;
   /** Добавка к высоте строки (line_offset в XML). */
   lineOffset?: number;
   scale?: number;
@@ -90,8 +92,10 @@ export class PopLabel extends Container {
     this.addChild(this.body);
     // буквы лежат в body: его сжимают по X вокруг точки привязки надписи
     this.body.onRender = () => {
-      this.body.scale.x = textAspect;
-      this.body.x = this.pivot.x * (1 - textAspect);
+      const k = this.opts.maxDisplayWidth && this.textWidth > 0
+        ? Math.min(textAspect, this.opts.maxDisplayWidth / this.textWidth) : textAspect;
+      this.body.scale.x = k;
+      this.body.x = this.pivot.x * (1 - k);
     };
     this.color = opts.color ?? 0xffffff;
     // по умолчанию точка привязки — по краю выравнивания: left — слева, center — по центру, right — справа

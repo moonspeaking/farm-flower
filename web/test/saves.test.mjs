@@ -160,3 +160,21 @@ test("loading before the doctor assigns the quest does not enable horn drops", (
   assert.equal(loaded.itemNeed("small_bug_jaw"), 0);
   assert.equal(loaded.bugItems.small_bug_jaw, undefined);
 });
+
+test("a downloaded game imports into a different profile and manual slot", () => {
+  const original = new Game(rules);
+  original.switchLocation(3);
+  original.items.small_bug_jaw = 5;
+  original.quests.enabled.weapon = ["wait"];
+  const file = original.serialize([]);
+  entries.set("iris-flower-profiles", JSON.stringify({ users: [{ id: "9", name: "Иви" }], current: "9" }));
+  const imported = new Game(rules);
+  assert.equal(imported.load(null, file), true);
+  assert.equal(imported.save(imported.savedPlants, 2), true);
+  const loaded = Game.fromSave(rules, 2);
+  assert.equal(loaded.loc, 3);
+  assert.equal(loaded.items.small_bug_jaw, 5);
+  assert.equal(loaded.itemNeed("small_bug_jaw"), 3);
+  assert.equal(Game.hasSave(), false);
+  assert.equal(new Game(rules).load(null, '{"version":3}'), false);
+});

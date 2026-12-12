@@ -11,23 +11,14 @@ const HOTSPOTS: Record<string, [number, number]> = {
   talk: [29, 20],
 };
 
-let app: Application | null = null;
-
-/** Регистрирует стили курсоров в pixi: объекту достаточно задать cursor = "pour" и т. п. */
-export function installCursors(a: Application, enabled: boolean) {
-  app = a;
-  applyCursors(enabled);
-}
-
-/** «Специальные Курсоры» из опций: включены — картинки оригинала, выключены — обычные. */
-export function applyCursors(enabled: boolean) {
-  const styles = app?.renderer.events.cursorStyles;
-  if (!styles) return;
+/** Регистрирует игровые курсоры при запуске. */
+export function installCursors(app: Application) {
+  const styles = app.renderer.events.cursorStyles;
   for (const [name, [x, y]] of Object.entries(HOTSPOTS)) {
-    styles[name] = enabled ? `url(cursors/${name}.png) ${x} ${y}, ${name === "normal" ? "default" : "pointer"}` : name === "normal" ? "default" : "pointer";
+    styles[name] = `url(cursors/${name}.png) ${x} ${y}, ${name === "normal" ? "default" : "pointer"}`;
   }
   styles.default = styles.normal;
   // у кнопок и перетаскиваемых цветов в оригинале своего курсора нет — обычная стрелка, а не системная белая рука
-  styles.pointer = enabled ? styles.normal : "pointer";
-  styles.grab = enabled ? styles.normal : "grab";
+  styles.pointer = styles.normal;
+  styles.grab = styles.normal;
 }

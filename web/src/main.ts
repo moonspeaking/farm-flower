@@ -33,7 +33,7 @@ async function main() {
 
   // профиль лежит в localStorage: просим браузер не вычищать его при нехватке места
   void navigator.storage?.persist?.().catch(() => undefined);
-  installCursors(app, audio.options.cursors);
+  installCursors(app);
   const rules = await loadRules();
   // экран загрузки из index.html: картинки — основная часть (≈ 70 %), звуки ≈ 20 %, шрифты и частицы — остаток
   const loader = (window as unknown as { __loader?: { set(p: number): void; done(): void } }).__loader;
@@ -237,13 +237,13 @@ async function main() {
             void playComic(v);
           }
         };
+        if (m === "win") g.trophyBook.award("game_win", 1);
         if (m === "win_var_1" || m === "win_var_2" || m === "win") {
           winComic("win_var_1");
           winComic("win_var_2");
         }
         if (m === "win") {
-          g.trophyBook.award("game_win", 1);
-          void comicsQueue.then(() => worldTut?.show("game_fin", 400, 300));
+          void presentationQueue.then(() => worldTut?.show("game_fin", 400, 300));
         }
       },
       hasEmptyRidge: () => f.hasEmptyRidge(),
@@ -274,10 +274,10 @@ async function main() {
   /** Переход в локацию n: ферма текущей сохраняется, состояние игры переключается. */
   let entering = false;
   /** Комиксы показываются по очереди, в отдельном слое поверх сцен. */
-  let comicsQueue: Promise<void> = Promise.resolve();
+  let presentationQueue: Promise<void> = Promise.resolve();
   const playComic = (key: string) => {
     closeComic?.(); // если предыдущий комикс ещё висит, закрываем его — иначе очередь встанет
-    const shown = comicsQueue.then(async () => {
+    const shown = presentationQueue.then(async () => {
       world.setChildIndex(comicOverlay, world.children.length - 1);
       try {
         await comicsScreen(comicOverlay, rules, key, (close) => { closeComic = close; });
@@ -289,7 +289,7 @@ async function main() {
         closeComic = null;
       }
     });
-    comicsQueue = shown.then(() => undefined);
+    presentationQueue = shown.then(() => undefined);
     return shown;
   };
   if (import.meta.env.DEV) Object.assign(window, {
@@ -318,7 +318,7 @@ async function main() {
     // первый приход в локацию 2–5 — комикс location_N_comix (exe 0x524600: метка location_N_comix, показ - 0x516ef0).
     // Метку ставим только перед самим показом: если комикс не дошёл (перезагрузка, смена сцены), он покажется при следующем входе.
     if (n >= 2 && !g.marks.includes(`comix_${n}`)) {
-      void comicsQueue.then(async () => {
+      void presentationQueue.then(async () => {
         if (g.marks.includes(`comix_${n}`)) return;
         g.marks.push(`comix_${n}`);
         if (!(await playComic(String(n)))) g.marks = g.marks.filter((mark) => mark !== `comix_${n}`);
@@ -363,7 +363,11 @@ async function main() {
     for (const k of Object.keys(towns)) delete towns[Number(k)];
     for (const k of Object.keys(questsLeft)) delete questsLeft[Number(k)];
     game = g;
-    g.onTrophy = (name, level) => void trophyAwardPopup(world, rules, name, level);
+    g.onTrophy = (name, level) => {
+      presentationQueue = presentationQueue.then(async () => {
+        if (game === g) await trophyAwardPopup(world, rules, name, level);
+      }).catch(error => console.warn("Не удалось показать награду", name, error));
+    };
     worldTut?.destroy({ children: true });
     worldTut = new Tutorial(rules, g, () => audio.options.warnings);
     build(g, g.loc);
@@ -402,6 +406,7 @@ async function main() {
     slotsClose?.();
     slotsClose = saveLoadScreen(world, rules, mode, {
       confirm: mode === "load",
+      exportFile: () => f.exportSave(),
       pick: (slot) => {
         if (mode === "save") return f.persist(slot);
         if (!start(false, undefined, slot)) return false;

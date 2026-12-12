@@ -1,5 +1,4 @@
 // Звуки и музыка оригинала (public/audio): короткие звуки через WebAudio, музыка — плейлистом из game_list.txt / menu_list.txt.
-import { applyCursors } from "./cursors";
 import { loadOptions, Options, saveOptions } from "./state";
 
 const MENU_TRACKS = ["menu", "game5"];
@@ -130,7 +129,6 @@ class AudioManager {
     this.options = o;
     if (this.soundGain) this.soundGain.gain.value = o.sound;
     if (this.music) this.music.volume = o.music;
-    applyCursors(o.cursors);
     saveOptions(o);
     window.dispatchEvent(new Event("iris-layout")); // «Широкий экран» — пересчитать масштаб игры
   }

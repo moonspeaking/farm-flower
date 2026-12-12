@@ -110,7 +110,7 @@ export class Menu extends Container {
   private async adventure() {
     const t = this.rules.texts;
     const hasAutosave = Game.hasSave();
-    if (!hasAutosave && !Game.hasManualSave()) return this.newGame();
+
     // new_or_continue_game «Цветка Стихий»: кнопки столбиком — новая игра (310; 140), продолжить (175),
     // загрузить (210), вернуться (245)
     const r = await dialog(this.overlay, {

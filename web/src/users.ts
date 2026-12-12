@@ -35,8 +35,9 @@ export function newUserDialog(parent: Container, rules: Rules, cancelable = true
     input.enterKeyHint = "done";
     Object.assign(input.style, {
       position: "fixed", zIndex: "20", border: "0", outline: "none", background: "transparent",
-      color: "#b4b4b4", // text_color 180; 180; 180 fontFamily: '"Comic Sans MS", "Comic Neue", cursive', fontWeight: "bold", padding: "0 4px", boxSizing: "border-box",
+      color: "#b4b4b4", fontFamily: '"Comic Sans MS", "Comic Neue", cursive', fontWeight: "bold", padding: "0 4px", boxSizing: "border-box",
     });
+    let lastBounds = "";
     // поле следует за холстом: координаты окна → экранные (масштаб и поля вокруг 800×600)
     const place = () => {
       const canvas = document.querySelector<HTMLCanvasElement>("#game canvas");
@@ -45,6 +46,9 @@ export function newUserDialog(parent: Container, rules: Rules, cancelable = true
       const a = box.toGlobal({ x: 150, y: 90 });
       const b = box.toGlobal({ x: 150 + 240, y: 90 + 24 });
       const k = r.width / canvas.clientWidth || 1;
+      const bounds = [r.left, r.top, a.x, a.y, b.x, b.y, k].join(",");
+      if (bounds === lastBounds) return;
+      lastBounds = bounds;
       Object.assign(input.style, {
         left: `${r.left + a.x * k}px`, top: `${r.top + a.y * k}px`,
         width: `${(b.x - a.x) * k}px`, height: `${(b.y - a.y) * k}px`, fontSize: `${(b.y - a.y) * k * 0.72}px`,
@@ -55,10 +59,9 @@ export function newUserDialog(parent: Container, rules: Rules, cancelable = true
       place();
       input.focus();
     });
-    addEventListener("resize", place);
+    box.onRender = place;
 
     const finish = (ok: boolean) => {
-      removeEventListener("resize", place);
       input.remove();
       layer.destroy({ children: true });
       resolve(ok);

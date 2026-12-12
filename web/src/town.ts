@@ -190,7 +190,8 @@ export class Town extends Container {
     // первый разговор: персонаж выходит на передний план (крупный портрет, фигура в городе скрыта) и показывается town_talker_large;
     // сам разговор начинается после закрытия подсказки
     const sprite = this.people[holder]?.[0];
-    const first = this.tut.show("town_talker_large", 0, 0, false, () => void this.startTalk(holder, pick));
+    const introduction = this.rules.location === 1 && pick.quest === "old_servant" && pick.sub === "introduction";
+    const first = introduction && this.tut.show("town_talker_large", 0, 0, false, () => void this.startTalk(holder, pick));
     if (first) {
       if (sprite) sprite.visible = false;
       this.nameTip.visible = false;

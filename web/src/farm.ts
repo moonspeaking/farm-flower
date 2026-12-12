@@ -1775,6 +1775,10 @@ export class Farm extends Container {
   }
 
   /** Автосохранение или запись текущей фермы в ручной слот 1…5 (из меню игры, exe SavedSlots). */
+  exportSave() {
+    return this.game.serialize(this.ridges.map((ridge) => ridge.savePlant()));
+  }
+
   persist(slot: number | null = null) {
     const plants: (PlantSave | null)[] = this.ridges.map((r) => r.savePlant());
     return this.game.save(plants, slot);

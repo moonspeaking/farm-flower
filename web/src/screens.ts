@@ -85,11 +85,12 @@ export function saveLoadScreen(
   parent: Container,
   rules: Rules,
   mode: "save" | "load",
-  actions: { pick(slot: number | null): boolean; close(): void; /** Спрашивать «текущая игра будет потеряна» (load из меню игры). */ confirm?: boolean },
+  actions: { exportFile?(): string; pick(slot: number | null): boolean; close(): void; /** Спрашивать «текущая игра будет потеряна» (load из меню игры). */ confirm?: boolean },
 ): () => void {
   const t = rules.texts;
   const ss = t.save_slot ?? {};
   const ls = t.load_slot ?? {};
+  let imported: Game | null = null;
   const layer = new Container();
   let alive = true;
   const dispose = () => {
@@ -121,9 +122,9 @@ export function saveLoadScreen(
   box.addChild(rows);
   const render = () => {
     rows.removeChildren().forEach((c) => c.destroy({ children: true }));
-    const slots: (number | null)[] = mode === "load" ? [null, ...Array.from({ length: SAVE_SLOTS }, (_, i) => i + 1)] : Array.from({ length: SAVE_SLOTS }, (_, i) => i + 1);
-    const ys = mode === "load" ? [94, 128, 175, 220, 265, 309] : [109, 160, 216, 266, 315];
-    const hs = mode === "load" ? [34, 45, 45, 45, 45, 45] : [45, 45, 45, 45, 45];
+    const slots: (number | null)[] = mode === "load" && !imported ? [null, ...Array.from({ length: SAVE_SLOTS }, (_, i) => i + 1)] : Array.from({ length: SAVE_SLOTS }, (_, i) => i + 1);
+    const ys = mode === "load" && !imported ? [94, 128, 175, 220, 265, 309] : [109, 160, 216, 266, 315];
+    const hs = mode === "load" && !imported ? [34, 45, 45, 45, 45, 45] : [45, 45, 45, 45, 45];
     let any = false;
     slots.forEach((slot, i) => {
       const info = Game.slotInfo(slot);
@@ -146,8 +147,8 @@ export function saveLoadScreen(
       }
       // клик: в save_game — записать (занятый слот — подтверждение), в load_game — загрузить только занятый
       const hit = new Graphics().rect(0, 0, 274, hs[i]).fill({ color: 0xffffff, alpha: 0.001 });
-      hit.eventMode = mode === "save" || info ? "static" : "none";
-      if (mode === "save" || info) hit.cursor = "pointer";
+      hit.eventMode = imported || mode === "save" || info ? "static" : "none";
+      if (imported || mode === "save" || info) hit.cursor = "pointer";
       hit.on("pointertap", (e) => {
         e.stopPropagation();
         void pick(slot);
@@ -155,7 +156,7 @@ export function saveLoadScreen(
       row.addChild(hit);
       rows.addChild(row);
     });
-    if (mode === "load" && !any) {
+    if (mode === "load" && !imported && !any) {
       // no_slots_text (300; 226): «Нет игр для загрузки» — по центру доски (в XML прижата к правому краю)
       const empty = pop(ls.no_slots || "Нет игр для загрузки", "TC4_16_en", COLOR.black, { align: "center" });
       empty.anchor.set(0.5, 0.5);
@@ -173,19 +174,59 @@ export function saveLoadScreen(
     body,
     buttons: [{ text: t.buttons.ok || "OK", value: "ok" }],
   });
-  const pick = async (slot: number | null) => {
+  const fileButton = textButton(mode === "save" ? "Скачать файл" : "Из файла", () => {
     if (mode === "save") {
+      try {
+        const data = actions.exportFile!();
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+        link.download = `farm-flower-day-${JSON.parse(data).day}.json`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      } catch {
+        void error("Не удалось скачать сохранение.");
+      }
+      return;
+    }
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const game = new Game(rules);
+        if (!game.load(null, await file.text())) throw new Error();
+        if (!alive) return;
+        imported = game;
+        title.text = "Выберите слот";
+        render();
+      } catch {
+        if (alive) await error("Не удалось прочитать файл сохранения.");
+      }
+    };
+    input.click();
+  }, "normal", 250);
+  fileButton.position.set(210, 377);
+  box.addChild(fileButton);
+
+  const pick = async (slot: number | null) => {
+    if (mode === "save" || imported) {
       if (Game.slotInfo(slot)) {
         const ok = await dialog(layer, { body: ss.confirm || "Перезаписать?", buttons: [{ text: t.buttons.yes || "Да", value: "ok" }, { text: t.buttons.no || "Нет", value: "no" }] });
         if (ok !== "ok") return;
       }
       if (!alive) return;
-      if (!actions.pick(slot)) {
+      if (!(imported ? imported.save(imported.savedPlants, slot) : actions.pick(slot))) {
         await error("Не удалось сохранить игру. Проверьте, доступно ли хранилище браузера.");
         return;
       }
+      if (imported) {
+        imported = null;
+        title.text = ls.title || "Загрузить";
+      }
       render();
-      toast(box, ss.successfully_saved || "Игра успешно сохранена.", 208, 380);
+      toast(box, ss.successfully_saved || "Игра успешно сохранена.", 208, 355);
       return;
     }
     if (actions.confirm) {
@@ -264,12 +305,9 @@ export function optionsScreen(parent: Container, rules: Rules, onClose: () => vo
     audio.play("flower_get");
   });
 
-  // флажки: надпись stat_control_fonts_1 слева (левый верх из XML), квадратик 28×24 справа:
-  // fullscreen текст (102; 233) / флажок (247; 230), acc_3d (101; 255) / (247; 253), custom_cursor (98; 275) / (245; 282),
-  // game_warnings (97; 314) / (245; 312) — в порте строки надписи курсоров сближены (line_offset −10), ниже ряды подтянуты: (97; 305) / (245; 303), «Итоги дня» (97; 325); весь ряд после «На весь экран» поднят на 6 px. Строки acc_3d (3D-ускоритель) в вебе нет — на её месте «Блестки»; «Итоги дня» — ниже
-  const check = (text: string, tx: number, ty: number, cx: number, cy: number, get: () => boolean, set: (v: boolean) => void, lineOffset = 0) => {
-    // длинная надпись (в русском «Специальные курсоры») переносится на две строки; lineOffset сближает строки, чтобы ряды ниже встали плотнее
-    const l = pop(text, "stat_control_fonts_1", COLOR.white, { wrap: 160, lineOffset }); // рамки надписей 150–160 px
+  // Подписи и флажки располагаются на деревянной панели под регулятором звука.
+  const check = (text: string, tx: number, ty: number, cx: number, cy: number, get: () => boolean, set: (v: boolean) => void) => {
+    const l = pop(text, "stat_control_fonts_1", COLOR.white, { wrap: 160 });
     l.position.set(tx, ty);
     box.addChild(l);
     const on = image("options_check");
@@ -304,7 +342,7 @@ export function optionsScreen(parent: Container, rules: Rules, onClose: () => vo
   const canFs =
     typeof document.documentElement.requestFullscreen === "function" ||
     typeof (document.documentElement as HTMLElement & { webkitRequestFullscreen?: unknown }).webkitRequestFullscreen === "function";
-  const fsCheck = check(t.fullscreen ?? "На весь экран", 102, 221, 247, 218, () => !!fsElement(), (v) => {
+  const fsCheck = check(t.fullscreen ?? "На весь экран", 102, 243, 247, 240, () => !!fsElement(), (v) => {
     // браузер может отказать (нет жеста пользователя, встроенный просмотр) — тогда галочка просто не встанет
     void (v ? enterFs() : exitFs()).catch(() => undefined);
     fsCheck.sync();
@@ -318,24 +356,19 @@ export function optionsScreen(parent: Container, rules: Rules, onClose: () => vo
     document.removeEventListener("webkitfullscreenchange", syncFs);
   });
   if (!canFs) fsCheck.hide(); // полного экрана у устройства нет — строка прячется
-  check("Широкий экран", 101, 240, 247, 238, () => cur.wide, (v) => {
+  check("Широкий экран", 101, 262, 247, 260, () => cur.wide, (v) => {
     cur.wide = v;
     audio.setOptions({ ...cur });
   });
-  check("Блестки", 101, 259, 247, 257, () => cur.sparkles, (v) => {
+  check("Блестки", 101, 281, 247, 279, () => cur.sparkles, (v) => {
     cur.sparkles = v;
     audio.setOptions({ ...cur });
   });
-  // длинное «Специальные курсоры» сокращено до одной строки, чтобы в окне хватило места на ещё один флажок
-  check((t.custom_cursor ?? "Специальные курсоры").replace("Специальные", "Спец."), 98, 278, 245, 276, () => cur.cursors, (v) => {
-    cur.cursors = v;
-    audio.setOptions({ ...cur });
-  });
-  check(t.game_warnings ?? "Предупреждения", 97, 297, 245, 295, () => cur.warnings, (v) => {
+  check(t.game_warnings ?? "Предупреждения", 97, 300, 245, 298, () => cur.warnings, (v) => {
     cur.warnings = v;
     audio.setOptions({ ...cur });
   });
-  check("Итоги дня", 97, 316, 245, 314, () => cur.dayStats, (v) => {
+  check("Итоги дня", 97, 319, 245, 317, () => cur.dayStats, (v) => {
     cur.dayStats = v;
     audio.setOptions({ ...cur });
   });
@@ -644,21 +677,24 @@ export async function trophyAwardPopup(parent: Container, rules: Rules, name: st
   const cx = 798 / 2;
   const header = pop(rules.texts.medal_header || "Вы получили награду!", "Dialog2", COLOR.black, { align: "center", wrap: 650 });
   header.anchor.set(0.5, 0.5);
-  header.position.set(cx, 85);
+  header.position.set(cx, 114);
   const medal = image(normal);
   medal.anchor.set(0.5, 0.5);
-  medal.position.set(cx, 150);
+  medal.position.set(cx, 181);
   const text = pop(((rules.texts.medals ?? {})[`${name}_${Math.min(level, (rules.trophies?.[name]?.images ?? 1) - 1)}`] ?? "").replace(/\\n/g, "\n"), "Dialog", COLOR.black, { align: "center", wrap: 560 });
   text.anchor.set(0.5, 0);
-  text.position.set(cx, 200);
-  const ok = textButton(rules.texts.buttons.ok ?? "OK", () => {
-    layer.destroy({ children: true });
-    void unloadImages([normal]);
+  text.position.set(cx, 235);
+  await new Promise<void>((resolve) => {
+    const ok = textButton(rules.texts.buttons.ok ?? "OK", () => {
+      layer.destroy({ children: true });
+      resolve();
+    });
+    ok.position.set(618, 360);
+    box.addChild(header, medal, text, ok);
+    layer.addChild(box);
+    parent.addChild(layer);
   });
-  ok.position.set(cx, 431);
-  box.addChild(header, medal, text, ok);
-  layer.addChild(box);
-  parent.addChild(layer);
+  await unloadImages([normal]);
 }
 
 // ---------------------------------------------------------------- выбор сложности
@@ -738,47 +774,25 @@ const COMIC_TEXT: Record<string, { x: number; y: number; width: number }> = {
 };
 /** Межстрочный интервал Dialog: LayerSetLineSpacingOffset −5 при высоте строки 16. */
 const COMIC_LINE_OFFSET = -5;
-const COMIC_TEXT_BOTTOM = 599;
+const COMIC_TEXT_BOTTOM = 592;
 
 export function comicsCaption(rules: Rules, key: string) {
   const text = (rules.texts.comics?.[key] ?? "").replace(/\\n/g, "\n");
-  const layout = COMIC_TEXT[key] ?? { x: 29, y: 539, width: 600 };
-  let l = pop(text, "Dialog", COLOR.black, { wrap: layout.width, lineOffset: COMIC_LINE_OFFSET });
-  // в XML текст всегда влезает; страховка на случай нештатно длинной подписи — ужать до нижнего края экрана
-  const maxHeight = COMIC_TEXT_BOTTOM - layout.y;
-  if (l.textHeight > maxHeight) {
-    const k = maxHeight / l.textHeight;
-    l.destroy();
-    l = pop(text, "Dialog", COLOR.black, { wrap: layout.width, lineOffset: COMIC_LINE_OFFSET, scale: k });
-  }
-  l.position.set(layout.x, layout.y);
-  return l;
+  const layout = COMIC_TEXT[key] ?? COMIC_TEXT["1"];
+  // Нижний правый угол занимает кнопка продолжения.
+  const x = Math.max(16, layout.x);
+  const y = Math.max(518, layout.y);
+  const width = Math.min(layout.width, 602 - x);
+  const label = pop(text, "Dialog", COLOR.black, {
+    wrap: width, maxDisplayWidth: width, lineOffset: COMIC_LINE_OFFSET,
+  });
+  const bounds = label.getLocalBounds();
+  label.scale.set(Math.min(1, (COMIC_TEXT_BOTTOM - y) / Math.max(1, bounds.height)));
+  label.position.set(x - bounds.x * label.scale.x, y - bounds.y * label.scale.y);
+  return label;
 }
 
-/**
- * Кадры комиксов между локациями и концовок (прямоугольники x, y, ширина, высота по чёрным разделителям картинки 800×600;
- * найдены по картинке, порядок — верхний ряд слева направо, затем нижний). top — сколько кадров в верхнем ряду:
- * с первого кадра нижнего ряда появляются и нижняя полоса со свитком, и подпись.
- */
-const COMICS_REVEAL: Record<string, { top: number; rects: [number, number, number, number][] }> = {
-  "2": { top: 3, rects: [[13, 12, 205, 241], [222, 12, 333, 239], [558, 12, 230, 264], [11, 258, 216, 252], [230, 258, 250, 252], [483, 281, 304, 229]] },
-  "3": { top: 3, rects: [[10, 8, 321, 245], [339, 7, 194, 297], [541, 8, 249, 245], [10, 258, 299, 252], [316, 308, 226, 202], [546, 261, 244, 249]] },
-  "4": { top: 3, rects: [[8, 8, 306, 213], [321, 8, 212, 296], [539, 7, 254, 217], [7, 227, 306, 283], [321, 310, 219, 200], [547, 233, 245, 277]] },
-  "5": { top: 3, rects: [[9, 8, 312, 180], [329, 8, 203, 225], [539, 8, 252, 221], [9, 198, 289, 312], [305, 240, 252, 270], [564, 239, 227, 271]] },
-  win_var_1: { top: 3, rects: [[7, 6, 332, 304], [344, 6, 214, 305], [563, 5, 229, 306], [8, 314, 380, 196], [394, 314, 398, 196]] },
-  win_var_2: { top: 3, rects: [[7, 6, 332, 304], [344, 6, 214, 305], [564, 5, 228, 306], [8, 316, 277, 194], [292, 315, 256, 195], [556, 316, 235, 194]] },
-};
-/** Пауза между кадрами и проявление кадра, затем пауза и проявление кнопки, с — как у вступительного комикса. */
-const REVEAL_GAP = 1.6;
-const REVEAL_FADE = 0.7;
-const REVEAL_BUTTON_WAIT = 0.8;
-const REVEAL_BUTTON_FADE = 0.6;
-
-/**
- * Комикс (location_N_comix при первом приходе в локацию N, win_var_N_comics в концовке): кадры появляются по очереди, как у
- * вступительного; щелчок показывает следующий кадр (или проявляет текущий), подпись — с нижнего ряда, круглая кнопка
- * «Продолжить» (ok (611; 517) 206×199) — после последнего кадра. Разрешается, когда кнопку нажали.
- */
+/** Страница комикса целиком остаётся на экране до нажатия «Продолжить». */
 export async function comicsScreen(parent: Container, rules: Rules, key: string, registerClose?: (close: () => void) => void): Promise<void> {
   await loadImages([`comics_${key}`]);
   return new Promise((resolve) => {
@@ -792,24 +806,7 @@ export async function comicsScreen(parent: Container, rules: Rules, key: string,
     };
     registerClose?.(close);
     layer.addChild(new Graphics().rect(0, 0, W, H).fill(0x000000));
-    const def = COMICS_REVEAL[key];
-    const rects = def?.rects ?? [[0, 0, W, 510] as [number, number, number, number]];
-    const top = def?.top ?? rects.length;
-    const panels = rects.map((r, index) => {
-      const c = new Container();
-      const mask = new Graphics().rect(...r);
-      // с первого кадра нижнего ряда проявляется и нижняя полоса со свитком для подписи
-      if (index === top || (!def && index === 0)) mask.rect(0, 505, W, H - 505);
-      mask.fill(0xffffff);
-      c.addChild(image(`comics_${key}`), mask);
-      c.mask = mask;
-      c.alpha = 0;
-      layer.addChild(c);
-      return c;
-    });
-    const caption = comicsCaption(rules, key);
-    caption.alpha = 0;
-    layer.addChild(caption);
+    layer.addChild(image(`comics_${key}`), comicsCaption(rules, key));
     layer.eventMode = "static";
     const ok = roundButton(rules.texts.buttons_menu.continue_game || "Продолжить", close);
     ok.position.set(611 + 103, 517 + 99);
@@ -820,46 +817,9 @@ export async function comicsScreen(parent: Container, rules: Rules, key: string,
     const label = textButton(rules.texts.buttons_menu.continue_game || "Продолжить", close, "menuSmall");
     label.position.set(0, -36);
     ok.addChild(label);
-    ok.alpha = 0;
-    ok.eventMode = "none"; // кнопка нажимается только после появления
     layer.addChild(ok);
     parent.addChild(layer);
 
-    let shown = 0;
-    let t = REVEAL_GAP;
-    let last = performance.now();
-    layer.on("pointertap", () => {
-      // щелчок мимо кнопки: кадр ещё появляется — сразу весь, иначе следующий; после последнего — сразу кнопка
-      if (shown > 0 && t < REVEAL_FADE) {
-        panels[shown - 1].alpha = 1;
-        t = REVEAL_FADE;
-      }
-      if (shown >= panels.length) {
-        t = Math.max(t, REVEAL_FADE + REVEAL_BUTTON_WAIT + REVEAL_BUTTON_FADE);
-        return;
-      }
-      shown += 1;
-      t = 0;
-    });
-    const tick = () => {
-      if (layer.destroyed) return;
-      const now = performance.now();
-      t += (now - last) / 1000;
-      last = now;
-      if (shown < panels.length && t >= REVEAL_GAP) {
-        shown += 1;
-        t = 0;
-      }
-      caption.alpha = shown > top ? 1 : 0;
-      for (let i = 0; i < shown; i++) panels[i].alpha = i < shown - 1 ? 1 : Math.min(1, t / REVEAL_FADE);
-      if (shown === panels.length) {
-        const k = (t - REVEAL_FADE - REVEAL_BUTTON_WAIT) / REVEAL_BUTTON_FADE;
-        ok.alpha = Math.max(0, Math.min(1, k));
-        if (k >= 1) ok.eventMode = "static";
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
   });
 }
 

@@ -137,7 +137,6 @@ export type Difficulty = "casual" | "hardcore";
 export interface Options {
   music: number;
   sound: number;
-  cursors: boolean;
   warnings: boolean;
   /** Окно с итогами дня после «Закончить День» (в оригинале его нет). */
   dayStats: boolean;
@@ -148,7 +147,7 @@ export interface Options {
 }
 
 export function loadOptions(): Options {
-  const def: Options = { music: 0.5, sound: 0.7, cursors: true, warnings: true, dayStats: false, sparkles: false, wide: false };
+  const def: Options = { music: 0.5, sound: 0.7, warnings: true, dayStats: false, sparkles: false, wide: false };
   try {
     return { ...def, ...(JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}") as Partial<Options>) };
   } catch {
@@ -550,8 +549,7 @@ export class Game {
    * Автосохранение (slot = null — exe поле фермы /slots.dat, пишется само) или ручной слот 1…SAVE_SLOTS
    * (save_game, exe класс SavedSlots). Список слотов читает Game.slotInfo.
    */
-  save(plants: (PlantSave | null)[], slot: number | null = null): boolean {
-    this.savedPlants = plants;
+  serialize(plants: (PlantSave | null)[]): string {
     const data: SaveV3 = {
       version: 3, day: this.day, gold: this.gold, exp: this.exp, skills: this.skills,
       kills: this.kills, gathered: this.gathered, attackSpecific: this.attackSpecific, productSpecific: this.productSpecific,
@@ -561,9 +559,14 @@ export class Game {
       weapons: this.weapons, helper: this.helper, owl: this.owl, medals: this.medals, trophies: this.trophies, difficulty: this.difficulty,
       savedAt: Date.now(),
     };
+    return JSON.stringify(data);
+  }
+
+  save(plants: (PlantSave | null)[], slot: number | null = null): boolean {
+    this.savedPlants = plants;
     try {
       const key = slot === null ? saveKey(KEY3, this.profile) : slotKey(KEY3, this.profile, slot);
-      localStorage.setItem(key, JSON.stringify(data));
+      localStorage.setItem(key, this.serialize(plants));
       return true;
     } catch {
       return false;
@@ -613,15 +616,18 @@ export class Game {
     return game.load(slot) ? game : null;
   }
 
-  load(slot: number | null = null): boolean {
+  load(slot: number | null = null, file?: string): boolean {
     try {
-      const raw3 = slot === null ? localStorage.getItem(saveKey(KEY3, this.profile)) : localStorage.getItem(slotKey(KEY3, this.profile, slot));
+      const raw3 = file ?? (slot === null ? localStorage.getItem(saveKey(KEY3, this.profile)) : localStorage.getItem(slotKey(KEY3, this.profile, slot)));
       if (raw3 !== null) {
         const s = JSON.parse(raw3) as SaveV3;
         if (s.version !== 3 || !Number.isFinite(s.day) || !Number.isFinite(s.gold)) return false;
         if (s.loc !== 1 && !Object.hasOwn(this.base.locations, s.loc)) return false;
         const farm = s.farms[s.loc];
         if (!Array.isArray(farm?.plants) || !Array.isArray(farm.boughtRidges)) return false;
+        if (file !== undefined && (!Array.isArray(s.tutorial) || !s.skills || !s.world?.towns || !s.world.farms ||
+          !s.questStates || !Number.isFinite(s.exp) || !Array.isArray(farm.seeds) ||
+          !farm.storage || !Array.isArray(farm.bouquets?.orders))) return false;
         Object.assign(this, {
           day: s.day, gold: s.gold, exp: s.exp, skills: s.skills, kills: s.kills, gathered: s.gathered,
           attackSpecific: s.attackSpecific, productSpecific: s.productSpecific, tutorial: s.tutorial,

@@ -276,11 +276,12 @@ export function dialog(
     }
     if (opts.body) {
       const center = opts.stack || opts.bodyAlign !== "left";
-      const wrap = opts.stack ? 400 : 630;
-      const t = pop(opts.body, opts.stack ? "Dialog" : "Dialog2", COLOR.black, { align: center ? "center" : "left", wrap });
+      const wrap = opts.stack ? 400 : center ? 630 : 550;
+      const t = pop(opts.body, opts.stack ? "Dialog" : "Dialog2", COLOR.black, { align: center ? "center" : "left", wrap, maxDisplayWidth: center ? undefined : wrap });
       // короткий вопрос без заголовка и содержимого (Да / Нет) — по центру пергамента, а не прижат к верху
       if (!opts.stack && !opts.title && !opts.content && !opts.bodyY) y = Math.max(y, Math.round(205 - t.textHeight / 2));
-      t.position.set(center ? 399 : 84, y);
+      t.anchor.set(0.5, 0);
+      t.position.set(399, y);
       y += t.textHeight + 10;
       items.push(t);
     }
