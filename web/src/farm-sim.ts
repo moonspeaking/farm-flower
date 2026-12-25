@@ -1,4 +1,5 @@
-// Модели фермы без Pixi: часы дня и ведро колодца. Вынесены из Farm, проверяются headless-тестами.
+// Модели фермы без Pixi: часы дня, ведро колодца, предупреждения старта дня, погода и быстрые бонусы.
+import type { Weather } from "./state";
 
 export interface WellDefLike {
   fill_time: number;
@@ -71,4 +72,51 @@ export class DayTimer {
   frac(dayLength: number) {
     return 1 - Math.max(0, this.left) / dayLength;
   }
+}
+
+/** Погода дня (exe 0x411bbe): до 5-го дня всегда обычная, дальше поровну обычная, солнце и дождь. */
+export function rollDayWeather(day: number, random = Math.random): Weather {
+  if (day < 5) return "normal";
+  return (["normal", "sun", "rain"] as const)[Math.floor(random() * 3)];
+}
+
+export type DayWarning = "low_water" | "full_storage" | "low_storage_capacity" | null;
+
+/**
+ * Предупреждение перед началом дня: воды меньше, чем растений; на складе нет места совсем; места меньше,
+ * чем растений (появится несобранный плод). Тексты — в warnings локации.
+ */
+export function dayWarning(plants: number, water: number, freeStorage: number): DayWarning {
+  if (water < plants) return "low_water";
+  if (freeStorage <= 0) return "full_storage";
+  if (freeStorage < plants) return "low_storage_capacity";
+  return null;
+}
+
+/**
+ * Ступени быстрых бонусов (exe, HintLayer): при созревании / жажде запись получает v = 1,0 и теряет по секунде в секунду;
+ * v > 0,5 — «лучший» (×4), v > 0,25 — «хороший» (×3), иначе «обычный» (×2), на v ≤ 0 окно закрыто.
+ * Опыт за действие начисляет сам HintLayer: base × множитель вместо base, а не сверх него.
+ */
+const BONUS_TIERS = [
+  { within: 0.5, suffix: "_best", mult: 4 },
+  { within: 0.75, suffix: "_good", mult: 3 },
+  { within: 1, suffix: "", mult: 2 },
+];
+
+/** Ступень быстрого бонуса по остатку окна seconds; null — окно закрыто, бонуса нет. */
+export function bonusTier(seconds: number) {
+  return BONUS_TIERS.find((t) => seconds < t.within) ?? null;
+}
+
+/** «Экономный Полив» (exe, HintLayer: сравнение с 3,0): растению осталось жить не больше стольких секунд. */
+export const ECONOM_POUR_LEFT = 3;
+/** Награда опытом = обычная награда действия × множитель (в exe: imul на 2 / 3 / 4, у «Экономного Полива» shl 1). */
+export const ECONOM_POUR_MULT = 2;
+
+/** Множитель урона серии ударов подряд (combo_set): последняя ступень, чей count достигнут; иначе 1. */
+export function comboDamage(hits: number, comboSet: { count: number; damage: number }[]): number {
+  let mult = 1;
+  for (const c of comboSet) if (hits >= c.count) mult = c.damage;
+  return mult;
 }

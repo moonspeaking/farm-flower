@@ -40,6 +40,13 @@ const ACTION_REQUIRED: Record<Action["type"], readonly string[]> = {
   enable_town: ["name"], disable_town: ["name"], enable_farm: ["name"], disable_farm: ["name"],
 };
 
+/** Необязательные атрибуты, которые exe читает у отдельных действий. */
+const ACTION_EXTRA: Partial<Record<Action["type"], readonly string[]>> = {
+  add_quest: ["location"], add_task: ["location"], add_task_count: ["location"], remove_quest: ["location"],
+  remove_all_task: ["location"], update_quest_title: ["location"], change_quest_person: ["location"],
+  remove_well: ["count"],
+};
+
 /** Метки, которые ставит код игры, а не действия квестов. */
 const CODE_MARKS = new Set(["mega_fruit", "casual", "hardcore"]);
 /** Отладочные метки оригинала: в данных нигде не ставятся (чит-квест open_all_locations и start_exams). */
@@ -128,6 +135,9 @@ export function validateRules(data: unknown): string[] {
     for (const k of req) {
       if (typeof c[k] !== "string") errors.push(`${path} (${c.type}): нет строкового атрибута ${k}`);
     }
+    for (const k of Object.keys(c)) {
+      if (k !== "type" && !req.includes(k)) errors.push(`${path} (${c.type}): лишний атрибут ${k}`);
+    }
     if (typeof c.count === "string" && !finite(c.count)) errors.push(`${path} (${c.type}): count не число: ${c.count}`);
     if (typeof c.delay === "string" && !finite(c.delay)) errors.push(`${path} (${c.type}): delay не число: ${c.delay}`);
     if (req.every((k) => typeof c[k] === "string")) conds.push({ ...base, cond: c as unknown as Cond, path });
@@ -145,6 +155,10 @@ export function validateRules(data: unknown): string[] {
     }
     for (const k of req) {
       if (typeof a[k] !== "string") errors.push(`${path} (${a.type}): нет строкового атрибута ${k}`);
+    }
+    const allowed = [...req, ...(ACTION_EXTRA[a.type as Action["type"]] ?? [])];
+    for (const k of Object.keys(a)) {
+      if (k !== "type" && !allowed.includes(k)) errors.push(`${path} (${a.type}): лишний атрибут ${k}`);
     }
     if (typeof a.count === "string" && !finite(a.count)) errors.push(`${path} (${a.type}): count не число: ${a.count}`);
     if (req.every((k) => typeof a[k] === "string")) {

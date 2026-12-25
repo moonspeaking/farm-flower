@@ -3,8 +3,8 @@
 import { Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
 import { audio } from "./audio";
 import { rgb } from "./popfont";
-import { fmt, Rules } from "./rules";
-import type { BouquetOrder, Game } from "./state";
+import { fmt, type Rules } from "./rules";
+import type { Game } from "./state";
 import { autoBouquetLevel } from "./autobouquet";
 import { COLOR, drawTooltip, floatPoints, image, pop, tex, textButton, toast } from "./ui";
 
@@ -228,7 +228,7 @@ export class BouquetScreen extends Container {
     audio.play("flower_put_");
     this.game.changed();
     const o = this.game.bouquets.orders[oi];
-    if (o.placed.every(Boolean)) this.complete(oi, o);
+    if (o.placed.every(Boolean)) this.complete(oi);
     this.render();
   }
 
@@ -306,15 +306,11 @@ export class BouquetScreen extends Container {
   }
 
   private sell(product: string, n: number) {
-    const have = this.game.storage.get(product) ?? 0;
-    const k = Math.min(n, have);
+    const { count: k, earned } = this.game.sellProduct(product, n);
     if (!k) return;
-    const price = this.game.sellPrice(this.rules.products[product]?.price ?? 0);
-    this.game.storage.set(product, have - k);
-    this.game.gold += k * price;
-    this.game.trophyBook.sold(k * price);
+    this.game.trophyBook.sold(earned);
     audio.play(k > 1 ? "sell_all" : "sell_one");
-    floatPoints(this, `+${k * price}`, 469, 230, rgb(255, 230, 90));
+    floatPoints(this, `+${earned}`, 469, 230, rgb(255, 230, 90));
     // убираем с корзины нужное число цветов
     for (let i = 0; i < k; i++) {
       const idx = this.loose.map((l) => l.product).lastIndexOf(product);
@@ -390,7 +386,7 @@ export class BouquetScreen extends Container {
       order.placed[si] = h.product;
       audio.play("flower_put_");
       this.game.changed();
-      if (order.placed.every(Boolean)) this.complete(oi, order);
+      if (order.placed.every(Boolean)) this.complete(oi);
       this.render();
       return;
     }
@@ -470,17 +466,11 @@ export class BouquetScreen extends Container {
     });
   }
 
-  private complete(oi: number, order: BouquetOrder) {
-    const price = this.game.orderPrice(order);
-    this.game.gold += price;
-    this.game.bouquets.done += 1;
+  private complete(oi: number) {
+    const price = this.game.sellBouquet(oi);
     this.game.trophyBook.bouquetSold();
     this.game.trophyBook.sold(price);
-    // автосборка: в счёт идут цветы проданного букета (exe 0x434078 — число цветов в нём)
-    this.game.autoSold += order.items.length;
     this.renderAutoBar();
-    // новый заказ встаёт на место проданного; не собрался — остаётся тот же рецепт (exe 0x434050, 0x434270)
-    this.game.replaceSold(oi);
     audio.play("bouquet_submited");
     this.hooks.completed?.();
     const [cx, cy] = CONES[oi];

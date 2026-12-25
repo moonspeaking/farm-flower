@@ -1,5 +1,5 @@
 // Звуки и музыка оригинала (public/audio): короткие звуки через WebAudio, музыка — плейлистом из game_list.txt / menu_list.txt.
-import { loadOptions, Options, saveOptions } from "./state";
+import { loadOptions, type Options, saveOptions } from "./state";
 
 const MENU_TRACKS = ["menu", "game5"];
 const GAME_TRACKS = ["game1", "game2", "game3", "game4", "game5"];

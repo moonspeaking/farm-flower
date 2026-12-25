@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { importTs } from "./bundle.mjs";
+import { importTs } from "../import-ts.mjs";
 
 const rules = JSON.parse(await readFile(new URL("../public/data/rules.json", import.meta.url), "utf8"));
-const { validateRules } = await importTs("../src/schema.ts");
+const { validateRules } = await importTs("./src/schema.ts");
 
 test("rules.json проходит проверку схемы и ссылок квестов", () => {
   assert.deepEqual(validateRules(rules), []);
@@ -30,8 +30,9 @@ test("валидатор ловит неизвестный предмет, ра�
   quest.sub_quests.c3b.actions.push({ type: "disable_buy_vegetation", name: "pineaple_1" });
   quest.enable_condition.push({ type: "have_mark", mark: "unknown_mark" });
   quest.sub_quests.c3b.actions.push({ type: "set_pests_key", key: "no_such_key" });
+  quest.sub_quests.c3b.actions.push({ type: "set_mark", mark: "extra", extra: "x" });
   const errors = validateRules(bad);
-  for (const part of ["unknown_item", "pineaple_1", "unknown_mark", "no_such_key"]) {
+  for (const part of ["unknown_item", "pineaple_1", "unknown_mark", "no_such_key", "лишний атрибут extra"]) {
     assert.ok(errors.some((e) => e.includes(part)), `нет ошибки про ${part}:\n${errors.join("\n")}`);
   }
 });

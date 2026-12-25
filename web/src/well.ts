@@ -29,3 +29,17 @@ export function wellName(rules: Rules, g: Pick<Game, "wellLevel">) {
   const L = g.wellLevel;
   return (L >= 2 ? wellAttr(rules, "well", L) : undefined) ?? wellAttr(rules, "well", 0) ?? "";
 }
+
+/** Свойства колодца: купленного, а пока не куплен — предлагаемого. Без данных об уровнях — прежний well из rules. */
+export function wellDef(rules: Rules, g: Pick<Game, "well" | "wellLevel" | "wellBuy" | "hasMark">) {
+  const name = g.well ? wellName(rules, g) : wellOffer(rules, g).name;
+  return rules.well_items?.[name] ?? rules.well;
+}
+
+/** Картинка колодца: obstacles/<имя>; у последнего уровня картинки может не быть — берётся ближайший уровень ниже. */
+export function wellImage(rules: Rules, name: string) {
+  const names = Object.values(rules.well_object ?? {});
+  const i = names.indexOf(name);
+  for (let k = i; k >= 0; k--) if (rules.images.includes(`wellimg_${names[k]}`)) return `wellimg_${names[k]}`;
+  return "well";
+}

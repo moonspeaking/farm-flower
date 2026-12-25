@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { importTs } from "./bundle.mjs";
+import { importTs } from "../import-ts.mjs";
 
 const rules = JSON.parse(await readFile(new URL("../public/data/rules.json", import.meta.url), "utf8"));
-const { Game, QuestEngine, locationRules } = await importTs("../check-entry.ts");
+const { Game, QuestEngine, locationRules } = await importTs("./check-entry.ts");
 
 let entries = new Map();
 Object.defineProperty(globalThis, "localStorage", { value: {

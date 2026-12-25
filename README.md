@@ -43,8 +43,11 @@ cd web
 ../.venv/bin/python ../tools/export_cursors.py ../original/game .
 ../.venv/bin/python ../tools/export_particles.py ../original/game .
 npm ci && npx vite
-# проверки без браузера: схема квестов, квестовая цепочка, модели фермы, сохранения
+# проверки без браузера: схема квестов, квестовая цепочка, модели фермы, волны, сохранения
 npm test
+npm run lint          # Biome
+npm run test:e2e      # Playwright: меню → опции → новая игра (нужен Chrome)
+npm run format        # Biome, форматирование
 ```
 
 Что пришлось поменять в экспортёрах:

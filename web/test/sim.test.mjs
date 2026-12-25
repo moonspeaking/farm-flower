@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { beforeEach, test } from "node:test";
-import { importTs } from "./bundle.mjs";
+import { importTs } from "../import-ts.mjs";
 
 const rules = JSON.parse(await readFile(new URL("../public/data/rules.json", import.meta.url), "utf8"));
-const { Game, DayTimer, WellControl, locationRules } = await importTs("../check-entry.ts");
+const { Game, DayTimer, WellControl, bonusTier, comboDamage, dayWarning, rollDayWeather, wellDef, wellImage, wellOffer, wellName, ECONOM_POUR_LEFT, ECONOM_POUR_MULT, locationRules } = await importTs("./check-entry.ts");
 
 let entries = new Map();
 Object.defineProperty(globalThis, "localStorage", { value: {
@@ -118,6 +118,68 @@ test("WellControl: наполнение, пауза после нажатия и
   assert.equal(well.take(w, 0), 0); // нет места — ведро не опустошается
   assert.equal(well.liters(w), 5);
   assert.equal(well.cooldown, 0);
+});
+
+test("продажа продуктов и букетов идёт через методы Game", () => {
+  const g = new Game(rules);
+  g.gold = 0;
+  g.storage.set("p_romashka_1", 3);
+  const unit = g.sellPrice(rules.products.p_romashka_1.price);
+  assert.deepEqual(g.sellProduct("p_romashka_1", 2), { count: 2, earned: unit * 2 });
+  assert.equal(g.storage.get("p_romashka_1"), 1);
+  assert.equal(g.gold, unit * 2);
+  assert.deepEqual(g.sellProduct("p_romashka_1", 0), { count: 0, earned: 0 });
+  assert.deepEqual(g.sellProduct("p_romashka_1", 99), { count: 1, earned: unit });
+  assert.equal(g.storage.get("p_romashka_1"), 0);
+  assert.equal(g.gold, unit * 3);
+
+  const b = new Game(rules);
+  b.gold = 0;
+  b.bouquets.done = 0;
+  b.autoSold = 0;
+  b.bouquets.orders[0] = { items: ["p_romashka_1", "p_romashka_1", "p_romashka_1"], placed: [null, null, null] };
+  const price = b.orderPrice(b.bouquets.orders[0]);
+  assert.equal(b.sellBouquet(0), price);
+  assert.equal(b.gold, price);
+  assert.equal(b.bouquets.done, 1);
+  assert.equal(b.autoSold, 3);
+  assert.equal(b.sellBouquet(99), 0);
+});
+
+test("модели дня: погода, предупреждения, бонусы и серия ударов", () => {
+  assert.equal(rollDayWeather(4, () => 0.99), "normal");
+  assert.equal(rollDayWeather(5, () => 0), "normal");
+  assert.equal(rollDayWeather(5, () => 0.4), "sun");
+  assert.equal(rollDayWeather(5, () => 0.99), "rain");
+  assert.equal(dayWarning(3, 2, 10), "low_water");
+  assert.equal(dayWarning(3, 3, 0), "full_storage");
+  assert.equal(dayWarning(3, 3, 2), "low_storage_capacity");
+  assert.equal(dayWarning(3, 3, 3), null);
+  assert.deepEqual(bonusTier(0.2), { within: 0.5, suffix: "_best", mult: 4 });
+  assert.deepEqual(bonusTier(0.6), { within: 0.75, suffix: "_good", mult: 3 });
+  assert.deepEqual(bonusTier(0.99), { within: 1, suffix: "", mult: 2 });
+  assert.equal(bonusTier(1), null);
+  assert.equal(ECONOM_POUR_LEFT, 3);
+  assert.equal(ECONOM_POUR_MULT, 2);
+  const set = [{ count: 3, damage: 1.5 }, { count: 5, damage: 2 }];
+  assert.equal(comboDamage(2, set), 1);
+  assert.equal(comboDamage(3, set), 1.5);
+  assert.equal(comboDamage(5, set), 2);
+});
+
+test("wellDef/wellImage: уровень колодца и его картинка", () => {
+  const g = new Game(rules);
+  assert.equal(wellOffer(rules, g).name, "well_00");
+  assert.equal(wellDef(rules, g).price, rules.well_items.well_00.price);
+  g.well = true;
+  g.wellLevel = 1;
+  assert.equal(wellName(rules, g), "well_00");
+  assert.equal(wellDef(rules, g).price, rules.well_items.well_00.price);
+  assert.equal(wellImage(rules, "well_00"), "wellimg_well_00");
+  g.wellLevel = 2;
+  assert.equal(wellName(rules, g), "well_02");
+  assert.equal(wellDef(rules, g).price, rules.well_items.well_02.price);
+  assert.equal(wellImage(rules, "well_02"), "wellimg_well_02");
 });
 
 test("правила локаций кэшируются по набору правил и не меняют базу", () => {

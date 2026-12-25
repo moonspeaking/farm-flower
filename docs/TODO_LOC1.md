@@ -259,21 +259,31 @@
 убирает из `rules.json`: `remove_quest location="location_5" quest_name="toplivo"` (запись заводится и закрывается
 в loc4), `disable_buy_vegetation name="pineaple_1"` (опечатка), `enable_sub_quest name="wait_pirat"` (части нет),
 `add_task_count name="..."` вместо `item` в loc4 exams c5b, `enabled_sub_quests="sword; talk"` в loc2 `sell_man`
-(части `sword` нет). Метки `debug` и `exams_disabled` в данных нигде не ставятся (отладочные), `mega_fruit` ставится
-при сборе плода дерева-идола.
+(части `sword` нет) и служебные пустышки атрибутов `not_used` / `no_param` / `no_parms`. Метки `debug` и
+`exams_disabled` в данных нигде не ставятся (отладочные), `mega_fruit` ставится при сборе плода дерева-идола.
 Экспортёр также выгружает `weapons` из `items.xml`, все 34 шага туториала (`export_tutorial` раньше брал первый
 узел `tutorial` из properties.xml — пустую рамку пузыря, поэтому шаги не экспортировались; теперь читаются оба
 узла) и сдвиг подсказки `start_day` под перенесённую кнопку (482 вместо 527) — в `Farm` правила больше не правятся.
 `can_attack` из XML выгружается явно (true/false).
-Квестовые данные проверяет `web/src/schema.ts` (`validateRules`): обязательные атрибуты каждого типа действия и
-условия (типы `Action`/`Cond` в `quests.ts` — дискриминированные объединения), ссылки на квесты/части/предметы/
-растения/оружие/метки/ключи волн и пары «задача ↔ have_items». `loadRules` валидирует `rules.json`, замораживает
-правила (`deepFreeze`), а `locationRules` кэширует оверлеи через WeakMap по набору правил. Ошибки загрузки
-показываются списком (и ловятся тестом `rules.test.mjs`).
-Модели без Pixi вынесены в `web/src/farm-sim.ts` (`DayTimer`, `WellControl`) и методы `Game` (покупка семян/грядок/
-ёмкостей/статуй/колодца/воды, продажа растения, `nextDay`); `Farm` только рисует и вызывает их. Headless-прогон
-квестов всех 5 локаций на обеих сложностях — `web/test/quests.test.mjs`, модели и покупки — `sim.test.mjs`,
-сохранения — `saves.test.mjs`; всё запускается `npm test` в CI.
+Квестовые данные проверяет `web/src/schema.ts` (`validateRules`): обязательные и необязательные атрибуты каждого
+типа действия и условия (типы `Action`/`Cond` в `quests.ts` — дискриминированные объединения; лишние атрибуты —
+ошибка), ссылки на квесты/части/предметы/растения/оружие/метки/ключи волн и пары «задача ↔ have_items».
+`loadRules` валидирует `rules.json`, замораживает правила (`deepFreeze`), а `locationRules` кэширует оверлеи
+через WeakMap по набору правил. Ошибки загрузки показываются списком (и ловятся тестом `rules.test.mjs`).
+Модели без Pixi: `web/src/farm-sim.ts` (`DayTimer`, `WellControl`, погода/предупреждения дня, бонусы, комбо),
+`web/src/bug-arriver.ts` (разбор строк вредителей, `BugArriver` и волны), `well.ts` (предложение/уровень/картинка
+колодца), `filled.ts` (`Filled`, `spread`), методы `Game` (покупка семян/грядок/ёмкостей/статуй/колодца/воды,
+продажа растения, продуктов и букета, `nextDay`). `Farm` (было ~1740 строк, стало ~1220) только рисует и вызывает
+их; магазин на объектах вынесен в `farm-shop.ts` (`FarmShop`).
+Оболочка разнесена: `screens.ts` — тонкий barrel, сами экраны в `web/src/screens/` (`menu`, `records`, `misc`,
+`trophy`, `comics`, `common`); из `main.ts` вынесены `world-session.ts` (сцены/переходы/комиксы), `overlays.ts`
+(меню игры, пауза, слоты), `viewport.ts` (вписывание экрана и DOM-подсказки). Покупка/продажа в `bouquets.ts`
+идёт через `Game.sellProduct` / `Game.sellBouquet`.
+Проверки: `npm test` (квестовая цепочка всех 5 локаций на обеих сложностях — `quests.test.mjs`; схема —
+`rules.test.mjs`; модели, покупки, букеты — `sim.test.mjs`; волны и разбор строк — `waves.test.mjs`; сохранения и
+миграции — `saves.test.mjs`), линтер Biome (`npm run lint`, конфиг `web/biome.json`, форматтер — `npm run format`)
+и браузерный smoke-тест Playwright (`npm run test:e2e`, `web/e2e/smoke.spec.ts`: меню → «Опции» → новая игра,
+проверка консоли); всё это гоняется в CI вместе со сборкой.
 
 ## Сложность
 

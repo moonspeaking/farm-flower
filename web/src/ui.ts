@@ -1,6 +1,6 @@
 // Интерфейс на графике и шрифтах «Фермы Айрис» (картинки — public/img, шрифты — public/fonts).
 import { Assets, Container, Graphics, NineSliceSprite, Sprite, Texture } from "pixi.js";
-import { FontName, PopLabel, PopOptions, rgb } from "./popfont";
+import { type FontName, PopLabel, type PopOptions, rgb } from "./popfont";
 
 export const W = 800;
 export const H = 600;

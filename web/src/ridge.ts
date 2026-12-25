@@ -1,7 +1,7 @@
 // Грядка и растение на ней. Числа — из правил оригинала; допущения помечены.
 import { Container, Rectangle, Sprite, Texture } from "pixi.js";
 import { IconRow } from "./effects";
-import { Place, Rules, Vegetation } from "./rules";
+import type { Place, Rules, Vegetation } from "./rules";
 import type { Game, PlantSave } from "./state";
 import { image, tex } from "./ui";
 

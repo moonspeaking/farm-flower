@@ -1,5 +1,5 @@
 // Прогрессы над объектами (properties_ru.xml → progresses): ряд капель жажды, цветочков жизни растения, сердечек вредителей.
-import { Container, Sprite } from "pixi.js";
+import { Container, type Sprite } from "pixi.js";
 import { image } from "./ui";
 
 /** Ряд одинаковых значков, выровненный по центру; set(n) показывает n штук из max. */

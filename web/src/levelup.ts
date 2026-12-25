@@ -3,8 +3,8 @@
 import { Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
 import { audio } from "./audio";
 import type { PopLabel } from "./popfont";
-import { fmt, Rules } from "./rules";
-import { Game, SKILLS, SkillName } from "./state";
+import { fmt, type Rules } from "./rules";
+import { type Game, SKILLS, type SkillName } from "./state";
 import { COLOR, H, image, pop, tex, textButton, W } from "./ui";
 
 interface Slot {

@@ -3,7 +3,7 @@ import { newQuestState, type Action, type DialogNode, type Quest, type QuestStat
 import { Trophies, type TrophyState } from "./trophies";
 import { locationRules } from "./rules";
 import { currentProfile, saveKey, SAVE_SLOTS, slotKey } from "./profiles";
-import type { ArriverState } from "./bugs";
+import type { ArriverState } from "./bug-arriver";
 import type { Rules } from "./rules";
 import { wellOffer } from "./well";
 
@@ -501,6 +501,30 @@ export class Game {
     if (!def) return 0;
     const price = this.sellPrice(def.price_sell);
     this.gold += price;
+    return price;
+  }
+
+  /** Продать со склада до n штук продукта product: возвращает, сколько продано и сколько монет получено. */
+  sellProduct(product: string, n: number): { count: number; earned: number } {
+    const have = this.storage.get(product) ?? 0;
+    const count = Math.min(Math.max(0, Math.floor(n)), have);
+    if (count <= 0) return { count: 0, earned: 0 };
+    const unit = this.sellPrice(this.rules.products[product]?.price ?? 0);
+    this.storage.set(product, have - count);
+    const earned = count * unit;
+    this.gold += earned;
+    return { count, earned };
+  }
+
+  /** Продать букет из места oi: цена, счётчики букетов и автосборки, новый заказ на место проданного; возвращает выручку. */
+  sellBouquet(oi: number): number {
+    const order = this.bouquets.orders[oi];
+    if (!order) return 0;
+    const price = this.orderPrice(order);
+    this.gold += price;
+    this.bouquets.done += 1;
+    this.autoSold += order.items.length;
+    this.replaceSold(oi);
     return price;
   }
 

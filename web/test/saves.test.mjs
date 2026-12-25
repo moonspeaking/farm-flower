@@ -178,3 +178,47 @@ test("a downloaded game imports into a different profile and manual slot", () =>
   assert.equal(Game.hasSave(), false);
   assert.equal(new Game(rules).load(null, '{"version":3}'), false);
 });
+
+test("loading restores drop limits from any journal task, not only crab/doctor", () => {
+  const game = new Game(rules);
+  game.items.snail_shell = 12;
+  game.bugItems = {};
+  game.questStates[1].journal = {
+    "location_1/afterparty": {
+      person: "explorer", location: "location_1", quest: "afterparty", tasks: [{ item: "snail_shell", count: 30 }],
+    },
+  };
+  game.save([]);
+
+  const loaded = Game.fromSave(rules);
+  assert.equal(loaded.itemNeed("snail_shell"), 18);
+  assert.equal(loaded.bugItems.snail_shell, 18);
+});
+
+test("loading moves legacy quest fields to Game and deletes them from the save", () => {
+  const game = new Game(rules);
+  game.gold = 77;
+  const raw = JSON.parse(game.serialize([]));
+  raw.questStates[1].marks = ["legacy_mark"];
+  raw.questStates[1].items = { snail_shell: 4 };
+  raw.questStates[1].bugItems = { snail_shell: 2 };
+  raw.questStates[1].helper = true;
+  raw.questStates[1].unlocks = ["old_unlock"];
+  raw.farms[1].seeds = ["romashka; tree", "unknown"];
+  raw.farms[1].owlLevel = 2;
+  entries.set(autosave, JSON.stringify(raw));
+
+  const loaded = Game.fromSave(rules);
+  assert.equal(loaded.gold, 77);
+  assert.ok(loaded.marks.includes("legacy_mark"));
+  assert.equal(loaded.items.snail_shell, 4);
+  assert.equal(loaded.bugItems.snail_shell, 2);
+  assert.equal(loaded.helper, true);
+  assert.deepEqual(loaded.seeds, ["romashka", "tree"]);
+  assert.equal(loaded.statues.owl, 2);
+  const q = loaded.questStates[1];
+  for (const field of ["marks", "items", "bugItems", "helper", "unlocks"]) {
+    assert.equal(field in q, false, `легаси-поле ${field} осталось в сохранении`);
+  }
+  assert.equal("owlLevel" in loaded.farms[1], false);
+});

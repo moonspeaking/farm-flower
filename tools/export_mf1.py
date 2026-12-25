@@ -455,8 +455,23 @@ def clean_quests(rules):
             for sub in quest["sub_quests"].values():
                 sub["actions"] = clean_actions(sub.get("actions", []), loc_name, quest_name, quest)
                 clean_dialog(sub.get("dialog", []), loc_name, quest_name, quest)
+    def strip_noise(node, loc_name, quest_name):
+        """В XML оригинала у действий бывают служебные пустышки not_used / no_param / no_parms — exe их не читает."""
+        if isinstance(node, dict):
+            for k in ("not_used", "no_param", "no_parms"):
+                if k in node:
+                    node.pop(k)
+                    removed.append((loc_name, quest_name, "лишний атрибут", k))
+            for v in node.values():
+                strip_noise(v, loc_name, quest_name)
+        elif isinstance(node, list):
+            for v in node:
+                strip_noise(v, loc_name, quest_name)
+
+    for loc_name, quests in by_loc.items():
+        strip_noise(quests, loc_name, "")
     if removed:
-        print(f"квесты: убрано неисполняемых действий оригинала: {len(removed)}", file=sys.stderr)
+        print(f"квесты: убрано неисполняемых действий/атрибутов оригинала: {len(removed)}", file=sys.stderr)
         for item in removed:
             print("  ", item, file=sys.stderr)
     return len(removed)
