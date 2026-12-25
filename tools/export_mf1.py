@@ -396,6 +396,72 @@ def export_quests(xml_dir, props, ru, n=1):
     return quests, holders
 
 
+def clean_quests(rules):
+    """Убирает действия квестов, которые exe не исполняет (ошибки данных оригинала), чтобы rules.json проходил
+    строгую проверку schema.ts без исключений в рантайме:
+    - add_task / add_task_count без item (игра читает только item; в loc4 exams вместо него name);
+    - enable_sub_quest / disable_sub_quest на несуществующую часть (loc4 explorer_returns_hardcore → wait_pirat);
+    - растения в enable/disable_buy_vegetation и add/remove_vegetation, которых нет в vegetations (loc3 pineaple_1);
+    - remove_quest квеста, которого нет в целевой локации (loc5 legend → location_5/toplivo).
+    Поведение игры от этого не меняется: exe эти записи пропускает или они ничего не находят."""
+    by_loc = {"location_1": rules["quests"]}
+    for n, loc in rules["locations"].items():
+        by_loc[f"location_{n}"] = loc["quests"]
+    veg = rules["vegetations"]
+    removed = []
+
+    def clean_actions(actions, loc_name, quest_name, quest):
+        out = []
+        for a in actions:
+            t = a.get("type")
+            if t in ("add_task", "add_task_count") and not a.get("item"):
+                removed.append((loc_name, quest_name, t, a.get("name", "")))
+                continue
+            if t in ("enable_sub_quest", "disable_sub_quest") and a.get("name") and a["name"] not in quest["sub_quests"]:
+                removed.append((loc_name, quest_name, t, a.get("name", "")))
+                continue
+            if t in ("enable_buy_vegetation", "disable_buy_vegetation", "add_vegetation", "remove_vegetation"):
+                names = [x.strip() for x in a.get("name", "").split(";") if x.strip()]
+                bad = [x for x in names if x not in veg]
+                if bad:
+                    removed.append((loc_name, quest_name, t, ";".join(bad)))
+                    names = [x for x in names if x in veg]
+                    if not names:
+                        continue
+                    a["name"] = ";".join(names)
+            if t == "remove_quest":
+                dest = a.get("location") or loc_name
+                if a.get("quest_name") not in by_loc.get(dest, {}):
+                    removed.append((loc_name, quest_name, t, f"{dest}/{a.get('quest_name')}"))
+                    continue
+            out.append(a)
+        return out
+
+    def clean_dialog(nodes, loc_name, quest_name, quest):
+        for node in nodes:
+            for ans in node.get("answers", []) or []:
+                ans["actions"] = clean_actions(ans.get("actions", []), loc_name, quest_name, quest)
+                clean_dialog(ans.get("dialog", []), loc_name, quest_name, quest)
+
+    for loc_name, quests in by_loc.items():
+        for quest_name, quest in quests.items():
+            enabled = quest.get("enabled_sub_quests", [])
+            if isinstance(enabled, list):
+                # в loc2 sell_man enabled_sub_quests="sword; talk", части sword нет — exe/порт её пропускают
+                valid = [s for s in enabled if s in quest["sub_quests"]]
+                if len(valid) != len(enabled):
+                    removed.extend((loc_name, quest_name, "enabled_sub_quests", s) for s in enabled if s not in valid)
+                    quest["enabled_sub_quests"] = valid
+            for sub in quest["sub_quests"].values():
+                sub["actions"] = clean_actions(sub.get("actions", []), loc_name, quest_name, quest)
+                clean_dialog(sub.get("dialog", []), loc_name, quest_name, quest)
+    if removed:
+        print(f"квесты: убрано неисполняемых действий оригинала: {len(removed)}", file=sys.stderr)
+        for item in removed:
+            print("  ", item, file=sys.stderr)
+    return len(removed)
+
+
 def export_gameplay(props, loc1_props, skills_xml):
     """Уровни опыта, умения (skills.xml), заказы на букеты, прогрессы над растениями, погода."""
     levels = [int(l.attrib["l"]) for l in skills_xml.find("exp_levels")]
@@ -452,16 +518,25 @@ UNFADE = {
 
 
 def export_tutorial(props):
-    """Шаги туториала: где пузырь, какая картинка остаётся светлой под затемнением (fader_alpha)."""
+    """Шаги туториала: где пузырь, какая картинка остаётся светлой под затемнением (fader_alpha).
+    В «Цветке Стихий» два узла tutorial: в properties.xml — рамка пузыря, в properties_ru.xml — сами шаги."""
     steps = {}
-    for el in props.find("tutorial"):
-        a = el.attrib
-        if "baloon_pos" not in a:
-            continue
-        path = a.get("unfade_img_path", "").replace("\\", "/")
-        steps[el.tag] = {"pos": vec(a["baloon_pos"]), "alpha": float(a.get("fader_alpha", 0.5)),
-                         "pointer": not a.get("baloon_base", "").endswith("no_pointer"),
-                         "image": UNFADE.get(path), "image_pos": vec(a.get("unfade_img_pos", "0;0"))}
+    for tut in props.findall("tutorial"):
+        for el in tut:
+            a = el.attrib
+            if "baloon_pos" not in a:
+                continue
+            path = a.get("unfade_img_path", "").replace("\\", "/")
+            steps[el.tag] = {"pos": vec(a["baloon_pos"]), "alpha": float(a.get("fader_alpha", 0.5)),
+                             "pointer": not a.get("baloon_base", "").endswith("no_pointer"),
+                             "image": UNFADE.get(path), "image_pos": vec(a.get("unfade_img_pos", "0;0"))}
+    # Кнопка «Начать День» в порте сдвинута влево (482 вместо 527 из XML), чтобы не заходить под часы дня,
+    # поэтому и подсказка start_day светит уже сдвинутую кнопку (раньше сдвиг делался в farm.ts при каждой загрузке).
+    start = steps.get("start_day")
+    if start:
+        dx = 482 - 527
+        start["pos"][0] += dx
+        start["image_pos"][0] += dx
     return steps
 
 
@@ -982,6 +1057,7 @@ def main():
     rules["arrive_positions"] = [vec(v) for v in arriver.find("arrive_positions").attrib.values()]
     rules["helper"] = {k: (vec(v) if ";" in v else float(v)) for k, v in props.find("common/helper").attrib.items()}
     rules["weapon_attack"] = float(items_root.find("weapons/simple_sword").attrib["attack"])
+    rules["weapons"] = [w.tag for w in items_root.find("weapons")]
     rules["texts"]["bug_names"] = dict(ru.find("bug_names").attrib)
     # в оригинале подсказка про цветочный магазин оставлена с английскими «sell» / «sell all» — подставляем подписи самих кнопок (без кавычек: в растровом шрифте нет « »)
     # кнопка и пункт магазина продают цветы — подпись «Продать Цветы» вместо «Продать Плоды»
@@ -1145,6 +1221,7 @@ def main():
     out = web / "public" / "data" / "rules.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     rules = unquote_csv(rules)
+    clean_quests(rules)
     # опечатка оригинала: заголовок «100 монет на сыщика», а диалог и действия требуют 50 монет
     out_text = json.dumps(rules, ensure_ascii=False, indent=1).replace('"header": "100 монет на сыщика"', '"header": "50 монет на сыщика"')
     out.write_text(out_text)

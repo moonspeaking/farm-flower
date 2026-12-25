@@ -43,6 +43,8 @@ cd web
 ../.venv/bin/python ../tools/export_cursors.py ../original/game .
 ../.venv/bin/python ../tools/export_particles.py ../original/game .
 npm ci && npx vite
+# проверки без браузера: схема квестов, квестовая цепочка, модели фермы, сохранения
+npm test
 ```
 
 Что пришлось поменять в экспортёрах:

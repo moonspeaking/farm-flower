@@ -1,5 +1,6 @@
 // Правила «Фермы Айрис» из xml/ оригинала (выгружает tools/export_mf1.py).
 import type { Quest } from "./quests";
+import { validateRules } from "./schema";
 
 export interface Vegetation {
   exp_for_pour?: number;
@@ -218,6 +219,8 @@ export interface Rules {
   helper: { attack: number; attack_period: number; attack_range: number; speed: number; radius: number; click_radius: number; hunger_min: number; hunger_max: number; start_skill_prob: number; per_level_skill_prob: number; icon_offset: [number, number] };
   /** Метки, которые игра ставит по дню (set_mark_by_day): shop_barrel — с 5-го дня и т. д. */
   marks_by_day: Record<string, number>;
+  /** Имена оружия из items.xml (simple_sword, lopata, sword…): add_weapon и предметы квестов. */
+  weapons: string[];
   weapon_attack: number;
   /** Шаги туториала из properties_ru.xml → tutorial: позиция пузыря и светлая картинка под затемнением. */
   tutorial_steps: Record<string, { pos: [number, number]; alpha: number; pointer: boolean; image: string | null; image_pos: [number, number] }>;
@@ -282,26 +285,48 @@ export interface Rules {
   };
 }
 
-export async function loadRules(): Promise<Rules> {
-  const res = await fetch("data/rules.json");
-  const rules = (await res.json()) as Rules;
-  Object.assign(rules, { bg_image: "bg", box_image: "box", box_content_image: "box_content", box_mask_image: "box_mask", town_bg_image: "town_bg", location: 1 });
-  return rules;
+/** Замораживает правила целиком: данные игры неизменяемы после загрузки (поправки — только в экспортёре). */
+function deepFreeze<T>(v: T): T {
+  if (v && typeof v === "object" && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const key of Reflect.ownKeys(v)) deepFreeze((v as Record<PropertyKey, unknown>)[key]);
+  }
+  return v;
 }
 
-const overlays = new Map<string, Rules>();
+export async function loadRules(): Promise<Rules> {
+  const res = await fetch("data/rules.json");
+  if (!res.ok) throw new Error(`Не удалось загрузить правила: ${res.status}`);
+  const raw: unknown = await res.json();
+  const errors = validateRules(raw);
+  if (errors.length) {
+    throw new Error(`rules.json не прошёл проверку:\n${errors.slice(0, 20).join("\n")}${errors.length > 20 ? `\n… ещё ${errors.length - 20}` : ""}`);
+  }
+  const rules = raw as Rules;
+  Object.assign(rules, {
+    bg_image: "bg", box_image: "box", box_content_image: "box_content", box_mask_image: "box_mask", town_bg_image: "town_bg", location: 1,
+  });
+  return deepFreeze(rules);
+}
+
+/** Правила локации кэшируются для каждого набора правил отдельно (WeakMap — не протекают между загрузками). */
+const overlays = new WeakMap<Rules, Map<string, Rules>>();
 
 /** Правила локации n: общие + то, что задано для неё отдельно. Локация 1 — сами правила. */
 export function locationRules(base: Rules, n: number): Rules {
   if (n === 1) return base;
+  let per = overlays.get(base);
+  if (!per) overlays.set(base, (per = new Map()));
   const key = `${n}`;
-  let r = overlays.get(key);
+  let r = per.get(key);
   if (!r) {
-    r = {
-      ...base, ...base.locations[key], location: n,
+    const loc = base.locations[key];
+    if (!loc) throw new Error(`Нет правил локации ${n}`);
+    r = Object.freeze({
+      ...base, ...loc, location: n,
       bg_image: `farm_bg_${n}`, box_image: `box_${n}`, box_content_image: `box_content_${n}`, box_mask_image: `box_mask_${n}`, town_bg_image: `town_bg_${n}`,
-    };
-    overlays.set(key, r);
+    });
+    per.set(key, r);
   }
   return r;
 }

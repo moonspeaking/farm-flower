@@ -31,6 +31,7 @@
     -78.0
    ],
    "exp_for_pour": 1,
+   "can_attack": true,
    "nodes": [
     [
      46.0,
@@ -62,6 +63,7 @@
     -105.0
    ],
    "exp_for_pour": 1,
+   "can_attack": true,
    "nodes": [
     [
      17.0,
@@ -98,6 +100,7 @@
     -65.0
    ],
    "exp_for_pour": 1,
+   "can_attack": true,
    "nodes": [
     [
      42.0,
@@ -129,6 +132,7 @@
     -76.0
    ],
    "exp_for_pour": 1,
+   "can_attack": true,
    "nodes": [
     [
      54.0,
@@ -167,6 +171,7 @@
     -108.0
    ],
    "exp_for_pour": 1,
+   "can_attack": true,
    "nodes": [
     [
      21.0,
@@ -210,6 +215,7 @@
     -94.0
    ],
    "exp_for_pour": 1,
+   "can_attack": true,
    "nodes": [
     [
      35.0,
@@ -247,6 +253,7 @@
     -85.0
    ],
    "exp_for_pour": 2,
+   "can_attack": true,
    "nodes": [
     [
      12.0,
@@ -291,6 +298,7 @@
     -108.0
    ],
    "exp_for_pour": 2,
+   "can_attack": true,
    "nodes": [
     [
      34.0,
@@ -335,6 +343,7 @@
     -92.0
    ],
    "exp_for_pour": 2,
+   "can_attack": true,
    "nodes": [
     [
      41.0,
@@ -380,6 +389,7 @@
     -72.0
    ],
    "exp_for_pour": 4,
+   "can_attack": true,
    "nodes": [
     [
      75.0,
@@ -411,6 +421,7 @@
     -70.0
    ],
    "exp_for_pour": 4,
+   "can_attack": true,
    "nodes": [
     [
      42.0,
@@ -442,6 +453,7 @@
     -70.0
    ],
    "exp_for_pour": 4,
+   "can_attack": true,
    "nodes": [
     [
      63.0,
@@ -473,6 +485,7 @@
     -66.0
    ],
    "exp_for_pour": 4,
+   "can_attack": true,
    "nodes": [
     [
      76.0,
@@ -506,6 +519,7 @@
     -98.0
    ],
    "exp_for_pour": 4,
+   "can_attack": true,
    "nodes": [
     [
      47.0,
@@ -544,6 +558,7 @@
     -70.0
    ],
    "exp_for_pour": 4,
+   "can_attack": true,
    "nodes": [
     [
      8.0,
@@ -581,6 +596,7 @@
     -68.0
    ],
    "exp_for_pour": 5,
+   "can_attack": true,
    "nodes": [
     [
      76.0,
@@ -615,6 +631,7 @@
     -115.0
    ],
    "exp_for_pour": 5,
+   "can_attack": true,
    "nodes": [
     [
      63.0,
@@ -649,6 +666,7 @@
     -80.0
    ],
    "exp_for_pour": 5,
+   "can_attack": true,
    "nodes": [
     [
      83.0,
@@ -694,6 +712,7 @@
     -55.0
    ],
    "exp_for_pour": 6,
+   "can_attack": true,
    "nodes": [
     [
      70.0,
@@ -725,6 +744,7 @@
     -67.0
    ],
    "exp_for_pour": 6,
+   "can_attack": true,
    "nodes": [
     [
      68.0,
@@ -756,6 +776,7 @@
     -88.0
    ],
    "exp_for_pour": 6,
+   "can_attack": true,
    "nodes": [
     [
      25.0,
@@ -792,6 +813,7 @@
     -60.0
    ],
    "exp_for_pour": 6,
+   "can_attack": true,
    "nodes": [
     [
      69.0,
@@ -825,6 +847,7 @@
     -85.0
    ],
    "exp_for_pour": 6,
+   "can_attack": true,
    "nodes": [
     [
      15.0,
@@ -873,6 +896,7 @@
     -83.0
    ],
    "exp_for_pour": 6,
+   "can_attack": true,
    "nodes": [
     [
      17.0,
@@ -920,6 +944,7 @@
     -105.0
    ],
    "exp_for_pour": 7,
+   "can_attack": true,
    "nodes": [
     [
      105.0,
@@ -954,6 +979,7 @@
     -90.0
    ],
    "exp_for_pour": 7,
+   "can_attack": true,
    "nodes": [
     [
      19.0,
@@ -1008,6 +1034,7 @@
     -91.0
    ],
    "exp_for_pour": 7,
+   "can_attack": true,
    "nodes": [
     [
      20.0,
@@ -1058,6 +1085,7 @@
     -79.0
    ],
    "exp_for_pour": 8,
+   "can_attack": true,
    "nodes": [
     [
      36.0,
@@ -1089,6 +1117,7 @@
     -78.0
    ],
    "exp_for_pour": 8,
+   "can_attack": true,
    "nodes": [
     [
      51.0,
@@ -1120,6 +1149,7 @@
     -63.0
    ],
    "exp_for_pour": 8,
+   "can_attack": true,
    "nodes": [
     [
      58.0,
@@ -1151,6 +1181,7 @@
     -103.0
    ],
    "exp_for_pour": 8,
+   "can_attack": true,
    "nodes": [
     [
      41.0,
@@ -1189,6 +1220,7 @@
     -80.0
    ],
    "exp_for_pour": 8,
+   "can_attack": true,
    "nodes": [
     [
      37.0,
@@ -1232,6 +1264,7 @@
     -78.0
    ],
    "exp_for_pour": 8,
+   "can_attack": true,
    "nodes": [
     [
      66.0,
@@ -1264,6 +1297,7 @@
     -110.0
    ],
    "exp_for_pour": 9,
+   "can_attack": true,
    "nodes": [
     [
      44.0,
@@ -1303,6 +1337,7 @@
     -76.0
    ],
    "exp_for_pour": 9,
+   "can_attack": true,
    "nodes": [
     [
      47.0,
@@ -1347,6 +1382,7 @@
     -90.0
    ],
    "exp_for_pour": 9,
+   "can_attack": true,
    "nodes": [
     [
      79.0,
@@ -1382,6 +1418,7 @@
     -105.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      89.0,
@@ -1413,6 +1450,7 @@
     -121.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      60.0,
@@ -1444,6 +1482,7 @@
     -105.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      47.0,
@@ -1461,7 +1500,6 @@
    ]
   },
   "idol_tree": {
-   "can_attack": false,
    "price_buy": 10,
    "price_sell": 5,
    "life": 10,
@@ -1470,11 +1508,13 @@
    "min_product_delay": 5.0,
    "max_product_delay": 25.0,
    "upgrade": -1,
+   "degrade_to_vegetation": "idol_tree",
    "image_offset": [
     0.0,
     0.0
    ],
    "exp_for_pour": 20,
+   "can_attack": false,
    "nodes": [
     [
      4.0,
@@ -1489,8 +1529,7 @@
    ],
    "node_products": [
     null
-   ],
-   "degrade_to_vegetation": "idol_tree"
+   ]
   },
   "red_branch_1": {
    "price_buy": 10,
@@ -1502,11 +1541,13 @@
    "max_product_delay": 35.0,
    "upgrade": 3,
    "upgrade_to_vegetation": "red_branch_2",
+   "degrade_to_vegetation": "red_branch_0",
    "image_offset": [
     -65.0,
     -170.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      75.0,
@@ -1521,8 +1562,7 @@
    ],
    "node_products": [
     null
-   ],
-   "degrade_to_vegetation": "red_branch_0"
+   ]
   },
   "blue_branch_1": {
    "price_buy": 250,
@@ -1534,11 +1574,13 @@
    "max_product_delay": 35.0,
    "upgrade": 3,
    "upgrade_to_vegetation": "blue_branch_2",
+   "degrade_to_vegetation": "blue_branch_0",
    "image_offset": [
     -30.0,
     -140.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      30.0,
@@ -1553,8 +1595,7 @@
    ],
    "node_products": [
     null
-   ],
-   "degrade_to_vegetation": "blue_branch_0"
+   ]
   },
   "yellow_branch_1": {
    "price_buy": 250,
@@ -1566,11 +1607,13 @@
    "max_product_delay": 35.0,
    "upgrade": 3,
    "upgrade_to_vegetation": "yellow_branch_2",
+   "degrade_to_vegetation": "yellow_branch_0",
    "image_offset": [
     -68.0,
     -155.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      73.0,
@@ -1585,8 +1628,7 @@
    ],
    "node_products": [
     null
-   ],
-   "degrade_to_vegetation": "yellow_branch_0"
+   ]
   },
   "green_branch_1": {
    "price_buy": 250,
@@ -1598,11 +1640,13 @@
    "max_product_delay": 35.0,
    "upgrade": 3,
    "upgrade_to_vegetation": "green_branch_2",
+   "degrade_to_vegetation": "green_branch_0",
    "image_offset": [
     -68.0,
     -155.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      75.0,
@@ -1617,8 +1661,7 @@
    ],
    "node_products": [
     null
-   ],
-   "degrade_to_vegetation": "green_branch_0"
+   ]
   },
   "spiral_2": {
    "price_buy": 0,
@@ -1635,6 +1678,7 @@
     -106.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      108.0,
@@ -1673,6 +1717,7 @@
     -110.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      85.0,
@@ -1706,6 +1751,7 @@
     -104.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      60.0,
@@ -1739,11 +1785,13 @@
    "max_product_delay": 30.0,
    "upgrade": 3,
    "upgrade_to_vegetation": "red_branch_3",
+   "degrade_to_vegetation": "red_branch_1",
    "image_offset": [
     -65.0,
     -170.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      105.0,
@@ -1760,8 +1808,29 @@
    ],
    "node_products": [
     null
+   ]
+  },
+  "red_branch_0": {
+   "price_buy": 10,
+   "price_sell": 5,
+   "life": 1000,
+   "hunger_min": 25.0,
+   "hunger_max": 70.0,
+   "min_product_delay": 5.0,
+   "max_product_delay": 25.0,
+   "upgrade": 1,
+   "upgrade_to_vegetation": "red_branch_1",
+   "degrade_to_vegetation": "red_branch_0",
+   "image_offset": [
+    0.0,
+    0.0
    ],
-   "degrade_to_vegetation": "red_branch_1"
+   "exp_for_pour": 10,
+   "can_attack": false,
+   "nodes": [],
+   "products": [],
+   "probabilities": [],
+   "node_products": []
   },
   "blue_branch_2": {
    "price_buy": 250,
@@ -1773,11 +1842,13 @@
    "max_product_delay": 30.0,
    "upgrade": 3,
    "upgrade_to_vegetation": "blue_branch_3",
+   "degrade_to_vegetation": "blue_branch_1",
    "image_offset": [
     -30.0,
     -140.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      40.0,
@@ -1794,8 +1865,29 @@
    ],
    "node_products": [
     null
+   ]
+  },
+  "blue_branch_0": {
+   "price_buy": 10,
+   "price_sell": 5,
+   "life": 1000,
+   "hunger_min": 25.0,
+   "hunger_max": 70.0,
+   "min_product_delay": 15.0,
+   "max_product_delay": 25.0,
+   "upgrade": 1,
+   "upgrade_to_vegetation": "blue_branch_1",
+   "degrade_to_vegetation": "blue_branch_0",
+   "image_offset": [
+    0.0,
+    0.0
    ],
-   "degrade_to_vegetation": "blue_branch_1"
+   "exp_for_pour": 10,
+   "can_attack": false,
+   "nodes": [],
+   "products": [],
+   "probabilities": [],
+   "node_products": []
   },
   "yellow_branch_2": {
    "price_buy": 10,
@@ -1807,11 +1899,13 @@
    "max_product_delay": 30.0,
    "upgrade": 3,
    "upgrade_to_vegetation": "yellow_branch_3",
+   "degrade_to_vegetation": "yellow_branch_1",
    "image_offset": [
     -68.0,
     -155.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      83.0,
@@ -1828,8 +1922,29 @@
    ],
    "node_products": [
     null
+   ]
+  },
+  "yellow_branch_0": {
+   "price_buy": 10,
+   "price_sell": 5,
+   "life": 1000,
+   "hunger_min": 25.0,
+   "hunger_max": 60.0,
+   "min_product_delay": 5.0,
+   "max_product_delay": 25.0,
+   "upgrade": 1,
+   "upgrade_to_vegetation": "yellow_branch_1",
+   "degrade_to_vegetation": "yellow_branch_0",
+   "image_offset": [
+    0.0,
+    0.0
    ],
-   "degrade_to_vegetation": "yellow_branch_1"
+   "exp_for_pour": 10,
+   "can_attack": false,
+   "nodes": [],
+   "products": [],
+   "probabilities": [],
+   "node_products": []
   },
   "green_branch_2": {
    "price_buy": 10,
@@ -1841,11 +1956,13 @@
    "max_product_delay": 30.0,
    "upgrade": 3,
    "upgrade_to_vegetation": "green_branch_3",
+   "degrade_to_vegetation": "green_branch_1",
    "image_offset": [
     -68.0,
     -155.0
    ],
    "exp_for_pour": 10,
+   "can_attack": true,
    "nodes": [
     [
      75.0,
@@ -1862,8 +1979,29 @@
    ],
    "node_products": [
     null
+   ]
+  },
+  "green_branch_0": {
+   "price_buy": 10,
+   "price_sell": 5,
+   "life": 1000,
+   "hunger_min": 25.0,
+   "hunger_max": 60.0,
+   "min_product_delay": 5.0,
+   "max_product_delay": 25.0,
+   "upgrade": 1,
+   "upgrade_to_vegetation": "green_branch_1",
+   "degrade_to_vegetation": "green_branch_0",
+   "image_offset": [
+    0.0,
+    0.0
    ],
-   "degrade_to_vegetation": "green_branch_1"
+   "exp_for_pour": 10,
+   "can_attack": false,
+   "nodes": [],
+   "products": [],
+   "probabilities": [],
+   "node_products": []
   },
   "spiral_3": {
    "price_buy": 0,
@@ -1879,6 +2017,7 @@
     -110.0
    ],
    "exp_for_pour": 11,
+   "can_attack": true,
    "nodes": [
     [
      50.0,
@@ -1923,6 +2062,7 @@
     -100.0
    ],
    "exp_for_pour": 11,
+   "can_attack": true,
    "nodes": [
     [
      68.0,
@@ -1957,6 +2097,7 @@
     -110.0
    ],
    "exp_for_pour": 11,
+   "can_attack": true,
    "nodes": [
     [
      72.0,
@@ -1996,11 +2137,13 @@
    "min_product_delay": 15.0,
    "max_product_delay": 25.0,
    "upgrade": -1,
+   "degrade_to_vegetation": "red_branch_2",
    "image_offset": [
     -65.0,
     -170.0
    ],
    "exp_for_pour": 11,
+   "can_attack": true,
    "nodes": [
     [
      105.0,
@@ -2019,8 +2162,7 @@
    ],
    "node_products": [
     null
-   ],
-   "degrade_to_vegetation": "red_branch_2"
+   ]
   },
   "blue_branch_3": {
    "price_buy": 250,
@@ -2031,11 +2173,13 @@
    "min_product_delay": 15.0,
    "max_product_delay": 25.0,
    "upgrade": -1,
+   "degrade_to_vegetation": "blue_branch_2",
    "image_offset": [
     -32.0,
     -135.0
    ],
    "exp_for_pour": 11,
+   "can_attack": true,
    "nodes": [
     [
      40.0,
@@ -2054,8 +2198,7 @@
    ],
    "node_products": [
     null
-   ],
-   "degrade_to_vegetation": "blue_branch_2"
+   ]
   },
   "yellow_branch_3": {
    "price_buy": 10,
@@ -2066,11 +2209,13 @@
    "min_product_delay": 15.0,
    "max_product_delay": 25.0,
    "upgrade": -1,
+   "degrade_to_vegetation": "yellow_branch_2",
    "image_offset": [
     -68.0,
     -155.0
    ],
    "exp_for_pour": 11,
+   "can_attack": true,
    "nodes": [
     [
      77.0,
@@ -2089,8 +2234,7 @@
    ],
    "node_products": [
     null
-   ],
-   "degrade_to_vegetation": "yellow_branch_2"
+   ]
   },
   "green_branch_3": {
    "price_buy": 10,
@@ -2101,11 +2245,13 @@
    "min_product_delay": 15.0,
    "max_product_delay": 25.0,
    "upgrade": -1,
+   "degrade_to_vegetation": "green_branch_2",
    "image_offset": [
     -68.0,
     -155.0
    ],
    "exp_for_pour": 11,
+   "can_attack": true,
    "nodes": [
     [
      58.0,
@@ -2124,96 +2270,7 @@
    ],
    "node_products": [
     null
-   ],
-   "degrade_to_vegetation": "green_branch_2"
-  },
-  "red_branch_0": {
-   "price_buy": 10,
-   "price_sell": 5,
-   "life": 1000,
-   "hunger_min": 25.0,
-   "hunger_max": 70.0,
-   "min_product_delay": 5.0,
-   "max_product_delay": 25.0,
-   "upgrade": 1,
-   "upgrade_to_vegetation": "red_branch_1",
-   "degrade_to_vegetation": "red_branch_0",
-   "image_offset": [
-    0.0,
-    0.0
-   ],
-   "exp_for_pour": 10,
-   "can_attack": false,
-   "nodes": [],
-   "products": [],
-   "probabilities": [],
-   "node_products": []
-  },
-  "blue_branch_0": {
-   "price_buy": 10,
-   "price_sell": 5,
-   "life": 1000,
-   "hunger_min": 25.0,
-   "hunger_max": 70.0,
-   "min_product_delay": 15.0,
-   "max_product_delay": 25.0,
-   "upgrade": 1,
-   "upgrade_to_vegetation": "blue_branch_1",
-   "degrade_to_vegetation": "blue_branch_0",
-   "image_offset": [
-    0.0,
-    0.0
-   ],
-   "exp_for_pour": 10,
-   "can_attack": false,
-   "nodes": [],
-   "products": [],
-   "probabilities": [],
-   "node_products": []
-  },
-  "yellow_branch_0": {
-   "price_buy": 10,
-   "price_sell": 5,
-   "life": 1000,
-   "hunger_min": 25.0,
-   "hunger_max": 60.0,
-   "min_product_delay": 5.0,
-   "max_product_delay": 25.0,
-   "upgrade": 1,
-   "upgrade_to_vegetation": "yellow_branch_1",
-   "degrade_to_vegetation": "yellow_branch_0",
-   "image_offset": [
-    0.0,
-    0.0
-   ],
-   "exp_for_pour": 10,
-   "can_attack": false,
-   "nodes": [],
-   "products": [],
-   "probabilities": [],
-   "node_products": []
-  },
-  "green_branch_0": {
-   "price_buy": 10,
-   "price_sell": 5,
-   "life": 1000,
-   "hunger_min": 25.0,
-   "hunger_max": 60.0,
-   "min_product_delay": 5.0,
-   "max_product_delay": 25.0,
-   "upgrade": 1,
-   "upgrade_to_vegetation": "green_branch_1",
-   "degrade_to_vegetation": "green_branch_0",
-   "image_offset": [
-    0.0,
-    0.0
-   ],
-   "exp_for_pour": 10,
-   "can_attack": false,
-   "nodes": [],
-   "products": [],
-   "probabilities": [],
-   "node_products": []
+   ]
   }
  },
  "products": {
@@ -3172,6 +3229,42 @@
   "pail_3": "well_pail_03"
  },
  "well_items": {
+  "well_01": {
+   "position": [
+    140.0,
+    420.0
+   ],
+   "dimensions": [
+    110.0,
+    120.0
+   ],
+   "image_offset": [
+    -70.0,
+    -100.0
+   ],
+   "pail": {
+    "position": [
+     250.0,
+     470.0
+    ],
+    "dimensions": [
+     41.0,
+     30.0
+    ],
+    "image_offset": [
+     0.0,
+     0.0
+    ]
+   },
+   "delay": 22.0,
+   "fill_time": 6.0,
+   "water_capacity": 4.0,
+   "price": 150.0,
+   "pail_height": 17.0,
+   "image": "",
+   "pail_images": [],
+   "pail_pos": null
+  },
   "well_03": {
    "position": [
     140.0,
@@ -3209,49 +3302,6 @@
     "pail_well_pail_03",
     "pailw_well_pail_03",
     "pailm_well_pail_03"
-   ],
-   "pail_pos": [
-    240.0,
-    440.0
-   ]
-  },
-  "well_00": {
-   "position": [
-    140.0,
-    420.0
-   ],
-   "dimensions": [
-    110.0,
-    120.0
-   ],
-   "image_offset": [
-    -70.0,
-    -100.0
-   ],
-   "pail": {
-    "position": [
-     250.0,
-     470.0
-    ],
-    "dimensions": [
-     41.0,
-     30.0
-    ],
-    "image_offset": [
-     0.0,
-     0.0
-    ]
-   },
-   "delay": 25.0,
-   "fill_time": 4.0,
-   "water_capacity": 2.0,
-   "price": 150.0,
-   "pail_height": 17.0,
-   "image": "wellimg_well_00",
-   "pail_images": [
-    "pail_well_pail_00",
-    "pailw_well_pail_00",
-    "pailm_well_pail_00"
    ],
    "pail_pos": [
     240.0,
@@ -3301,7 +3351,7 @@
     440.0
    ]
   },
-  "well_01": {
+  "well_00": {
    "position": [
     140.0,
     420.0
@@ -3328,14 +3378,21 @@
      0.0
     ]
    },
-   "delay": 22.0,
-   "fill_time": 6.0,
-   "water_capacity": 4.0,
+   "delay": 25.0,
+   "fill_time": 4.0,
+   "water_capacity": 2.0,
    "price": 150.0,
    "pail_height": 17.0,
-   "image": "",
-   "pail_images": [],
-   "pail_pos": null
+   "image": "wellimg_well_00",
+   "pail_images": [
+    "pail_well_pail_00",
+    "pailw_well_pail_00",
+    "pailm_well_pail_00"
+   ],
+   "pail_pos": [
+    240.0,
+    440.0
+   ]
   }
  },
  "prices": {
@@ -7560,7 +7617,450 @@
    }
   }
  },
- "tutorial_steps": {},
+ "tutorial_steps": {
+  "altar": {
+   "pos": [
+    200.0,
+    500.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": null,
+   "image_pos": [
+    120.0,
+    450.0
+   ]
+  },
+  "auto_fill_bouquet": {
+   "pos": [
+    200.0,
+    520.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": null,
+   "image_pos": [
+    80.0,
+    460.0
+   ]
+  },
+  "barrel": {
+   "pos": [
+    400.0,
+    125.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "shop_small",
+   "image_pos": [
+    390.0,
+    134.0
+   ]
+  },
+  "boquets": {
+   "pos": [
+    300.0,
+    250.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": null,
+   "image_pos": [
+    0.0,
+    0.0
+   ]
+  },
+  "bouquets_1": {
+   "pos": [
+    540.0,
+    300.0
+   ],
+   "alpha": 0.5,
+   "pointer": false,
+   "image": null,
+   "image_pos": [
+    0.0,
+    0.0
+   ]
+  },
+  "bouquets_2": {
+   "pos": [
+    450.0,
+    320.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_basket",
+   "image_pos": [
+    330.0,
+    280.0
+   ]
+  },
+  "bouquets_3": {
+   "pos": [
+    670.0,
+    230.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_bouquets",
+   "image_pos": [
+    147.0,
+    225.0
+   ]
+  },
+  "bouquets_4": {
+   "pos": [
+    590.0,
+    300.0
+   ],
+   "alpha": 0.5,
+   "pointer": false,
+   "image": null,
+   "image_pos": [
+    0.0,
+    0.0
+   ]
+  },
+  "box": {
+   "pos": [
+    520.0,
+    160.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "shop_small",
+   "image_pos": [
+    495.0,
+    155.0
+   ]
+  },
+  "bug": {
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_circle",
+   "image_pos": [
+    -52.0,
+    -52.0
+   ]
+  },
+  "bug_0": {
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_circle",
+   "image_pos": [
+    -52.0,
+    -52.0
+   ]
+  },
+  "bug_1": {
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_circle",
+   "image_pos": [
+    -52.0,
+    -52.0
+   ]
+  },
+  "bug_2": {
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_circle",
+   "image_pos": [
+    -52.0,
+    -52.0
+   ]
+  },
+  "bug_3": {
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_circle",
+   "image_pos": [
+    -52.0,
+    -52.0
+   ]
+  },
+  "buy_water": {
+   "pos": [
+    450.0,
+    75.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "shop_medium",
+   "image_pos": [
+    433.0,
+    33.0
+   ]
+  },
+  "clock": {
+   "pos": [
+    720.0,
+    500.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": null,
+   "image_pos": [
+    660.0,
+    450.0
+   ]
+  },
+  "first_no_room": {
+   "pos": [
+    600.0,
+    140.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "box",
+   "image_pos": [
+    546.0,
+    129.0
+   ]
+  },
+  "first_no_water": {
+   "pos": [
+    475.0,
+    100.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "barrel",
+   "image_pos": [
+    430.0,
+    83.0
+   ]
+  },
+  "first_town": {
+   "pos": [
+    70.0,
+    120.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "map_town_1",
+   "image_pos": [
+    0.0,
+    105.0
+   ]
+  },
+  "first_vegetation_dead": {
+   "pos": [
+    0.0,
+    -30.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_dead",
+   "image_pos": [
+    -59.0,
+    -25.0
+   ]
+  },
+  "flower": {
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_circle",
+   "image_pos": [
+    -52.0,
+    -52.0
+   ]
+  },
+  "full_bouquet": {
+   "pos": [
+    200.0,
+    250.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_circle_large",
+   "image_pos": [
+    85.0,
+    150.0
+   ]
+  },
+  "helper": {
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_circle",
+   "image_pos": [
+    -52.0,
+    -52.0
+   ]
+  },
+  "horn": {
+   "pos": [
+    620.0,
+    500.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": null,
+   "image_pos": [
+    579.0,
+    457.0
+   ]
+  },
+  "neptun": {
+   "pos": [
+    700.0,
+    400.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": null,
+   "image_pos": [
+    650.0,
+    350.0
+   ]
+  },
+  "new_ridge": {
+   "pos": [
+    355.0,
+    455.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "ridge",
+   "image_pos": [
+    338.0,
+    460.0
+   ]
+  },
+  "owl": {
+   "pos": [
+    680.0,
+    200.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": null,
+   "image_pos": [
+    620.0,
+    90.0
+   ]
+  },
+  "prize": {
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_circle",
+   "image_pos": [
+    -52.0,
+    -52.0
+   ]
+  },
+  "sell_prod": {
+   "pos": [
+    570.0,
+    150.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "shop_medium",
+   "image_pos": [
+    549.0,
+    75.0
+   ]
+  },
+  "start_day": {
+   "pos": [
+    540.0,
+    40.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "round_button",
+   "image_pos": [
+    483.0,
+    -110.0
+   ]
+  },
+  "town_talker": {
+   "pos": [
+    495.0,
+    280.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "holder_old_servant",
+   "image_pos": [
+    440.0,
+    267.0
+   ]
+  },
+  "town_talker_large": {
+   "pos": [
+    200.0,
+    280.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "talker_old_servant",
+   "image_pos": [
+    107.0,
+    264.0
+   ]
+  },
+  "water": {
+   "pos": [
+    0.0,
+    -100.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "tut_circle",
+   "image_pos": [
+    -52.0,
+    48.0
+   ]
+  },
+  "well": {
+   "pos": [
+    200.0,
+    370.0
+   ],
+   "alpha": 0.5,
+   "pointer": true,
+   "image": "well",
+   "image_pos": [
+    70.0,
+    320.0
+   ]
+  }
+ },
  "holders": {
   "detective": {
    "position": [
@@ -12188,6 +12688,15 @@
   "start_skill_prob": 0.3
  },
  "weapon_attack": 1.0,
+ "weapons": [
+  "simple_sword",
+  "lopata",
+  "sword",
+  "bumerang",
+  "magic_sword",
+  "pistol",
+  "skipetr"
+ ],
  "shop_positions": {
   "sell_prod": [
    547.0,
@@ -12593,49 +13102,6 @@
       150.0
      ]
     },
-    "well_2": {
-     "position": [
-      570.0,
-      200.0
-     ],
-     "dimensions": [
-      160.0,
-      130.0
-     ],
-     "image_offset": [
-      -49.0,
-      -49.0
-     ],
-     "pail": {
-      "position": [
-       570.0,
-       200.0
-      ],
-      "dimensions": [
-       130.0,
-       130.0
-      ],
-      "image_offset": [
-       -49.0,
-       -49.0
-      ]
-     },
-     "delay": 5.0,
-     "fill_time": 40.0,
-     "water_capacity": 4.0,
-     "price": 750.0,
-     "pail_height": 17.0,
-     "image": "",
-     "pail_images": [
-      "pail_well_pail_2",
-      "pailw_well_pail_2",
-      "pailm_well_pail_2"
-     ],
-     "pail_pos": [
-      490.0,
-      150.0
-     ]
-    },
     "well_22": {
      "position": [
       570.0,
@@ -12673,6 +13139,49 @@
       "pail_well_pail_22",
       "pailw_well_pail_22",
       "pailm_well_pail_22"
+     ],
+     "pail_pos": [
+      490.0,
+      150.0
+     ]
+    },
+    "well_2": {
+     "position": [
+      570.0,
+      200.0
+     ],
+     "dimensions": [
+      160.0,
+      130.0
+     ],
+     "image_offset": [
+      -49.0,
+      -49.0
+     ],
+     "pail": {
+      "position": [
+       570.0,
+       200.0
+      ],
+      "dimensions": [
+       130.0,
+       130.0
+      ],
+      "image_offset": [
+       -49.0,
+       -49.0
+      ]
+     },
+     "delay": 5.0,
+     "fill_time": 40.0,
+     "water_capacity": 4.0,
+     "price": 750.0,
+     "pail_height": 17.0,
+     "image": "",
+     "pail_images": [
+      "pail_well_pail_2",
+      "pailw_well_pail_2",
+      "pailm_well_pail_2"
      ],
      "pail_pos": [
       490.0,
@@ -17815,7 +18324,6 @@
     "sell_man": {
      "header": "Меч",
      "enabled_sub_quests": [
-      "sword",
       "talk"
      ],
      "enable_condition": [
@@ -21870,10 +22378,6 @@
              "quest_name": "exams"
             },
             {
-             "type": "disable_buy_vegetation",
-             "name": "pineaple_1"
-            },
-            {
              "type": "enable_buy_vegetation",
              "name": "pineapple_1; cactus_1; nopal_1"
             }
@@ -24310,49 +24814,6 @@
       153.0
      ]
     },
-    "well_4": {
-     "position": [
-      632.0,
-      100.0
-     ],
-     "dimensions": [
-      155.0,
-      180.0
-     ],
-     "image_offset": [
-      0.0,
-      0.0
-     ],
-     "pail": {
-      "position": [
-       632.0,
-       100.0
-      ],
-      "dimensions": [
-       155.0,
-       180.0
-      ],
-      "image_offset": [
-       0.0,
-       0.0
-      ]
-     },
-     "delay": 25.0,
-     "fill_time": 3.0,
-     "water_capacity": 3.0,
-     "price": 750.0,
-     "pail_height": 17.0,
-     "image": "",
-     "pail_images": [
-      "pail_well_pail_4",
-      "pailw_well_pail_4",
-      "pailm_well_pail_4"
-     ],
-     "pail_pos": [
-      631.0,
-      153.0
-     ]
-    },
     "well_42": {
      "position": [
       632.0,
@@ -24390,6 +24851,49 @@
       "pail_well_pail_42",
       "pailw_well_pail_42",
       "pailm_well_pail_42"
+     ],
+     "pail_pos": [
+      631.0,
+      153.0
+     ]
+    },
+    "well_4": {
+     "position": [
+      632.0,
+      100.0
+     ],
+     "dimensions": [
+      155.0,
+      180.0
+     ],
+     "image_offset": [
+      0.0,
+      0.0
+     ],
+     "pail": {
+      "position": [
+       632.0,
+       100.0
+      ],
+      "dimensions": [
+       155.0,
+       180.0
+      ],
+      "image_offset": [
+       0.0,
+       0.0
+      ]
+     },
+     "delay": 25.0,
+     "fill_time": 3.0,
+     "water_capacity": 3.0,
+     "price": 750.0,
+     "pail_height": 17.0,
+     "image": "",
+     "pail_images": [
+      "pail_well_pail_4",
+      "pailw_well_pail_4",
+      "pailm_well_pail_4"
      ],
      "pail_pos": [
       631.0,
@@ -30056,66 +30560,6 @@
              "type": "add_quest",
              "person": "pirate_leader",
              "quest_name": "exams"
-            },
-            {
-             "type": "add_task_count",
-             "count": "1",
-             "name": "romashka_3",
-             "quest_name": "exams"
-            },
-            {
-             "type": "add_task_count",
-             "count": "1",
-             "name": "tree_3",
-             "quest_name": "exams"
-            },
-            {
-             "type": "add_task_count",
-             "count": "1",
-             "name": "rose_3",
-             "quest_name": "exams"
-            },
-            {
-             "type": "add_task_count",
-             "count": "1",
-             "name": "bell_3",
-             "quest_name": "exams"
-            },
-            {
-             "type": "add_task_count",
-             "count": "1",
-             "name": "heart_3",
-             "quest_name": "exams"
-            },
-            {
-             "type": "add_task_count",
-             "count": "1",
-             "name": "cactus_3",
-             "quest_name": "exams"
-            },
-            {
-             "type": "add_task_count",
-             "count": "1",
-             "name": "nopal_3",
-             "quest_name": "exams"
-            },
-            {
-             "type": "add_task_count",
-             "count": "1",
-             "name": "fern_3",
-             "quest_name": "exams"
-            },
-            {
-             "type": "add_task_count",
-             "count": "1",
-             "name": "tiger_3",
-             "quest_name": "exams"
-            },
-            {
-             "type": "add_task_count",
-             "count": "1",
-             "name": "fire_3",
-             "quest_name": "exams"
             }
            ]
           },
@@ -30669,10 +31113,6 @@
             {
              "type": "disable_sub_quest",
              "name": "wait"
-            },
-            {
-             "type": "enable_sub_quest",
-             "name": "wait_pirat"
             },
             {
              "type": "set_mark",
@@ -32386,49 +32826,6 @@
     "pail_3": "well_pail_52"
    },
    "well_items": {
-    "well_51": {
-     "position": [
-      98.0,
-      391.0
-     ],
-     "dimensions": [
-      155.0,
-      180.0
-     ],
-     "image_offset": [
-      0.0,
-      0.0
-     ],
-     "pail": {
-      "position": [
-       98.0,
-       391.0
-      ],
-      "dimensions": [
-       155.0,
-       180.0
-      ],
-      "image_offset": [
-       0.0,
-       0.0
-      ]
-     },
-     "delay": 20.0,
-     "fill_time": 3.0,
-     "water_capacity": 3.0,
-     "price": 225.0,
-     "pail_height": 17.0,
-     "image": "",
-     "pail_images": [
-      "pail_well_pail_51",
-      "pailw_well_pail_51",
-      "pailm_well_pail_51"
-     ],
-     "pail_pos": [
-      98.0,
-      391.0
-     ]
-    },
     "well_5": {
      "position": [
       98.0,
@@ -32466,6 +32863,49 @@
       "pail_well_pail_5",
       "pailw_well_pail_5",
       "pailm_well_pail_5"
+     ],
+     "pail_pos": [
+      98.0,
+      391.0
+     ]
+    },
+    "well_51": {
+     "position": [
+      98.0,
+      391.0
+     ],
+     "dimensions": [
+      155.0,
+      180.0
+     ],
+     "image_offset": [
+      0.0,
+      0.0
+     ],
+     "pail": {
+      "position": [
+       98.0,
+       391.0
+      ],
+      "dimensions": [
+       155.0,
+       180.0
+      ],
+      "image_offset": [
+       0.0,
+       0.0
+      ]
+     },
+     "delay": 20.0,
+     "fill_time": 3.0,
+     "water_capacity": 3.0,
+     "price": 225.0,
+     "pail_height": 17.0,
+     "image": "",
+     "pail_images": [
+      "pail_well_pail_51",
+      "pailw_well_pail_51",
+      "pailm_well_pail_51"
      ],
      "pail_pos": [
       98.0,
@@ -36004,11 +36444,6 @@
             {
              "type": "reset_mark",
              "mark": "toplivo"
-            },
-            {
-             "type": "remove_quest",
-             "location": "location_5",
-             "quest_name": "toplivo"
             }
            ]
           },

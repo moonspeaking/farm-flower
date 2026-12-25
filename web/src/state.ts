@@ -1,10 +1,11 @@
 // Состояние фермы, опыт и умения Айрис, заказы на букеты; сохранение между запусками.
-import { newQuestState, QuestState } from "./quests";
+import { newQuestState, type Action, type DialogNode, type Quest, type QuestState } from "./quests";
 import { Trophies, type TrophyState } from "./trophies";
 import { locationRules } from "./rules";
 import { currentProfile, saveKey, SAVE_SLOTS, slotKey } from "./profiles";
 import type { ArriverState } from "./bugs";
 import type { Rules } from "./rules";
+import { wellOffer } from "./well";
 
 export interface PlantSave {
   name: string;
@@ -305,14 +306,11 @@ export class Game {
     this.wellLevel = f.wellLevel ?? (f.well ? 1 : 0);
     this.wellBuy = f.wellBuy ?? true;
     this.autoSold = f.autoSold ?? 0;
-    this.statues = { ...(f.statues ?? {}), ...(f.owlLevel && !f.statues?.owl ? { owl: f.owlLevel } : {}) };
+    this.statues = { ...(f.statues ?? {}) };
     this.storage = new Map(Object.entries(f.storage));
     this.boughtRidges = f.boughtRidges;
     this.savedPlants = f.plants;
-    // Старые сохранения: enable_buy_vegetation с списком имён («pineapple_1; cactus_1; nopal_1»)
-    // раньше клал всю строку одним «семенем»; разворачиваем её и убираем неизвестные названия.
-    this.seeds = [...new Set((f.seeds ?? []).flatMap((s) => s.split(";").map((x) => x.trim())).filter(Boolean))]
-      .filter((s) => this.rules.vegetations[s]);
+    this.seeds = [...(f.seeds ?? [])];
     this.bouquets = f.bouquets;
     const first = this.rules.day_min ?? this.rules.day_time;
     this.dayCur = f.dayCur ?? first;
@@ -325,6 +323,14 @@ export class Game {
     this.dayCur = this.dayNext;
     this.dayNext += r.day_inc ?? 0;
     if (this.dayNext > (r.day_max ?? r.day_time)) this.dayNext = r.day_max ?? r.day_time;
+  }
+
+  /** Завершить день: вернуть номер уходящего дня, увеличить day и сдвинуть длину следующего. */
+  nextDay(): number {
+    const day = this.day;
+    this.day += 1;
+    this.advanceDayLength();
+    return day;
   }
 
   /** Переход в локацию n: состояние текущей фермы откладывается, подгружается состояние n (или начальное). */
@@ -460,6 +466,113 @@ export class Game {
     if (base <= 0) return 0;
     // exe 0x4b5fb8: цена × умение × buy_price сложности + 0,5, целая часть
     return Math.max(1, Math.floor(base * (1 - this.bonus("trade", "buy_goods")) * this.difficultyRules.buy_price + 0.5));
+  }
+
+  // ---------------------------------------------------------------- покупки и продажа (магазин фермы)
+
+  /** Цена литра воды. */
+  get waterPrice() {
+    return this.buyPrice(this.rules.prices.water);
+  }
+
+  /** Купить воду (не больше свободного места в бочках и денег): возвращает число купленных литров. */
+  buyWater(liters = 1): number {
+    const price = this.waterPrice;
+    const k = Math.min(liters, this.waterMax - this.water, Math.floor(this.gold / price));
+    if (k <= 0) return 0;
+    this.gold -= k * price;
+    this.water += k;
+    return k;
+  }
+
+  /** Купить растение name (семя для посадки на грядку). */
+  buySeed(name: string): boolean {
+    const def = this.rules.vegetations[name];
+    if (!def) return false;
+    const price = this.buyPrice(def.price_buy);
+    if (this.gold < price) return false;
+    this.gold -= price;
+    return true;
+  }
+
+  /** Продать посаженное растение name: возвращает цену продажи (с умением «торговля»). */
+  sellPlant(name: string): number {
+    const def = this.rules.vegetations[name];
+    if (!def) return 0;
+    const price = this.sellPrice(def.price_sell);
+    this.gold += price;
+    return price;
+  }
+
+  /** Купить грядку i из rules.ridges_for_sale. */
+  buyRidge(i: number): boolean {
+    if (i < 0 || i >= this.rules.ridges_for_sale.length || this.boughtRidges.includes(i)) return false;
+    const price = this.buyPrice(this.rules.prices.ridge);
+    if (this.gold < price) return false;
+    this.gold -= price;
+    this.boughtRidges.push(i);
+    return true;
+  }
+
+  /** Следующий уровень ёмкости бочек (barrels) или ящиков (boxes); undefined — уровней больше нет. */
+  nextStorage(kind: "barrels" | "boxes") {
+    return kind === "barrels" ? this.rules.water_storage[this.barrels] : this.rules.product_storage[this.boxes];
+  }
+
+  /** Купить следующий уровень бочек/ящиков с учётом предела из квеста (set_max_barrels / set_max_boxes). */
+  buyStorage(kind: "barrels" | "boxes"): boolean {
+    const next = this.nextStorage(kind);
+    if (!next) return false;
+    const owned = kind === "barrels" ? this.barrels : this.boxes;
+    const cap = kind === "barrels" ? (this.quests.maxBarrels ?? Infinity) : (this.quests.maxBoxes ?? Infinity);
+    if (owned >= cap) return false;
+    const price = this.buyPrice(next.price);
+    if (this.gold < price) return false;
+    this.gold -= price;
+    if (kind === "barrels") this.barrels += 1;
+    else this.boxes += 1;
+    return true;
+  }
+
+  /** Можно ли купить/улучшить статую kind: уровень ниже числа уровней и есть метка shop_<вид>_<следующий уровень>. */
+  statueCanBuy(kind: string): boolean {
+    const levels = this.rules.statues?.[kind]?.levels.length ?? 0;
+    const level = this.statues[kind] ?? 0;
+    return level < levels && this.hasMark(`shop_${kind}_${level + 1}`);
+  }
+
+  /** Следующий уровень статуи (цена и параметры) или undefined. */
+  nextStatue(kind: string) {
+    if (!this.statueCanBuy(kind)) return undefined;
+    return this.rules.statues?.[kind]?.levels[this.statues[kind] ?? 0];
+  }
+
+  /** Купить/улучшить статую kind. */
+  buyStatue(kind: string): boolean {
+    const lv = this.nextStatue(kind);
+    if (!lv) return false;
+    const price = this.buyPrice(lv.price);
+    if (this.gold < price) return false;
+    this.gold -= price;
+    this.statues[kind] = (this.statues[kind] ?? 0) + 1;
+    return true;
+  }
+
+  /** Цена следующего колодца по текущему предложению магазина. */
+  get wellPrice() {
+    const offer = wellOffer(this.rules, this);
+    return this.buyPrice(this.rules.well_items?.[offer.name]?.price ?? this.rules.well.price);
+  }
+
+  /** Купить/улучшить колодец, если магазин его предлагает и хватает денег. */
+  buyWell(): boolean {
+    if (!wellOffer(this.rules, this).canBuy) return false;
+    const price = this.wellPrice;
+    if (this.gold < price) return false;
+    this.gold -= price;
+    this.wellLevel += 1;
+    this.well = true;
+    return true;
   }
 
   // ---------------------------------------------------------------- заказы на букеты
@@ -633,22 +746,17 @@ export class Game {
           attackSpecific: s.attackSpecific, productSpecific: s.productSpecific, tutorial: s.tutorial,
           questStates: s.questStates, world: s.world, farms: s.farms, loc: s.loc, marks: s.marks ?? [], items: s.items ?? {}, bugItems: s.bugItems ?? {},
           weapons: s.weapons ?? [],
-          helper: !!s.helper || Object.values(s.questStates).some((q) => q.helper === true),
+          helper: !!s.helper,
           owl: !!s.owl, medals: s.medals ?? {}, trophies: s.trophies ?? {}, difficulty: s.difficulty ?? "casual",
         });
         this.arrivers = Object.fromEntries(Object.entries(s.nextWaves ?? {})
           .filter(([, next]) => Number.isInteger(next) && next >= 0)
           .map(([location, next]) => [location, { next, groups: [], wait: 0 }]));
-        this.mergeOldMarks();
-        this.restoreCrabExam();
-        this.restoreDoctorQuest();
-        // старый баг remove_items со списком имён («p_…; p_…») оставлял в инвентаре мусорный ключ
-        for (const k of Object.keys(this.items)) if (k.includes(";")) delete this.items[k];
+        this.migrateLegacy();
+        this.restoreQuestProgress();
         this.restore(farm);
-        // миграция старых сохранений: первый ящик бесплатный на всех фермах, раньше 3-я ферма стартовала с 0
-        if (this.boxes < 1) this.boxes = 1;
         // сохранения до уровней совы: add_owl ставил только флаг owl — сова первой фермы первого уровня
-        if (this.owl && !s.farms[1]?.owlLevel && this.loc === 1) this.owlLevel = Math.max(this.owlLevel, 1);
+        if (this.owl && this.loc === 1 && !this.statues.owl) this.statues.owl = 1;
         this.fillOrders();
         return true;
       }
@@ -661,11 +769,11 @@ export class Game {
         day: s.day, gold: s.gold, water: s.water, exp: s.exp, skills: s.skills, kills: s.kills, gathered: s.gathered,
         attackSpecific: s.attackSpecific, productSpecific: s.productSpecific, barrels: s.barrels, boxes: s.boxes, well: !!s.well,
         boughtRidges: s.boughtRidges, savedPlants: s.plants, seeds: s.seeds, bouquets: s.bouquets, tutorial: s.tutorial,
-        loc: 1, questStates: { 1: s.quests }, marks: [], items: {}, bugItems: {}, helper: !!s.quests?.helper,
+        loc: 1, questStates: { 1: s.quests }, marks: [], items: {}, bugItems: {}, helper: false,
       });
-      this.mergeOldMarks();
+      this.migrateLegacy();
+      this.restoreQuestProgress();
       this.storage = new Map(Object.entries(s.storage));
-      if (this.boxes < 1) this.boxes = 1;
       this.fillOrders();
       return true;
     } catch {
@@ -673,42 +781,132 @@ export class Game {
     }
   }
 
-  /** Метки из старых сохранений лежали в состоянии квестов каждой локации. */
-  private mergeOldMarks() {
+  /**
+   * Переносит поля старых сохранений в общие поля Game и чистит легаси-мусор (одно место для всех версий):
+   * метки/предметы/Робин хранились в состоянии каждой локации, семена могли лежать списком «a; b»,
+   * уровень совы — в owlLevel, первый ящик на 3-й ферме — 0, remove_items с «;» оставлял мусорный ключ.
+   */
+  private migrateLegacy() {
+    let oldHelper = false;
     for (const q of Object.values(this.questStates)) {
       for (const m of q.marks ?? []) if (!this.marks.includes(m)) this.marks.push(m);
       for (const [k, v] of Object.entries(q.items ?? {})) this.items[k] = Math.max(this.items[k] ?? 0, v);
       for (const [k, v] of Object.entries(q.bugItems ?? {})) this.bugItems[k] = Math.max(this.bugItems[k] ?? 0, v);
+      if (q.helper) oldHelper = true;
       delete q.marks;
       delete q.items;
       delete q.bugItems;
+      delete q.helper;
+      delete q.unlocks;
     }
+    if (oldHelper) this.helper = true;
+    for (const k of Object.keys(this.items)) if (k.includes(";")) delete this.items[k];
+    const normalizeSeeds = (list: string[] | undefined) => [...new Set((list ?? []).flatMap((s) => s.split(";").map((x) => x.trim())).filter(Boolean))]
+      .filter((s) => this.base.vegetations[s]);
+    this.seeds = normalizeSeeds(this.seeds);
+    for (const f of Object.values(this.farms)) {
+      if (!f) continue;
+      if (Array.isArray(f.seeds)) f.seeds = normalizeSeeds(f.seeds);
+      f.barrels = Math.max(1, f.barrels ?? 1);
+      f.boxes = Math.max(1, f.boxes ?? 1);
+      if (f.owlLevel && !f.statues?.owl) f.statues = { ...(f.statues ?? {}), owl: f.owlLevel };
+      delete f.owlLevel;
+    }
+    if (this.boxes < 1) this.boxes = 1;
   }
 
-  /** Восстанавливаем журнал, волну и лимит выпадения незавершённого «Крабового жаркого». */
-  private restoreCrabExam() {
-    const state = this.questStates[3];
-    if (!state?.enabled.exams?.includes("c3e")) return;
-    state.pestsKey = "stage3";
-    const location = "location_3";
-    const entry = (state.journal ??= {})[`${location}/exams`] ??= { person: "chief", location, quest: "exams", tasks: [] };
-    const claws = entry.tasks.find((task) => task.item === "crab_claw");
-    if (claws) claws.count = 60;
-    else entry.tasks.push({ item: "crab_claw", count: 60 });
-    if (!entry.tasks.some((task) => task.item === "pineapple_3")) entry.tasks.push({ item: "pineapple_3" });
-    this.bugItems.crab_claw = Math.max(0, 60 - (this.items.crab_claw ?? 0));
+  /** Блоки действий квеста подряд: прямые действия частей и действия ответов (в порядке обхода XML). */
+  private questActionBlocks(q: Quest): Action[][] {
+    const blocks: Action[][] = [];
+    const walk = (nodes: DialogNode[]) => {
+      for (const node of nodes) {
+        for (const ans of node.answers ?? []) {
+          blocks.push(ans.actions);
+          walk(ans.dialog);
+        }
+      }
+    };
+    for (const sq of Object.values(q.sub_quests)) {
+      blocks.push(sq.actions);
+      walk(sq.dialog);
+    }
+    return blocks;
   }
 
-  /** Принятое задание доктора могло остаться без записи в журнале и лимита выпадения. */
-  private restoreDoctorQuest() {
-    const state = this.questStates[3];
-    if (!state?.enabled.weapon?.includes("wait")) return;
-    const location = "location_3";
-    const entry = (state.journal ??= {})[`${location}/weapon`] ??= { person: "traveller", location, quest: "weapon", tasks: [] };
-    const horns = entry.tasks.find((task) => task.item === "small_bug_jaw");
-    if (horns) horns.count = 8;
-    else entry.tasks.push({ item: "small_bug_jaw", count: 8 });
-    this.bugItems.small_bug_jaw = Math.max(0, 8 - (this.items.small_bug_jaw ?? 0));
+  /**
+   * Чинит старые сохранения по самим правилам квестов вместо захардкоженных ID:
+   * 1) если квест уже принят (в enabled есть часть, которую включает блок с add_quest/add_task), восстанавливает
+   *    запись журнала, недостающие задачи и их count, а также потерянный set_pests_key из этого блока;
+   * 2) досчитывает лимиты падения bugItems по всем задачам журнала: сколько ещё нужно по заданию, столько и может
+   *    выпасть (иначе при потерянном лимите предметы из вредителей перестают падать).
+   */
+  private restoreQuestProgress() {
+    for (const [locKey, state] of Object.entries(this.questStates)) {
+      if (!state?.enabled) continue;
+      const n = Number(locKey);
+      if (!Number.isFinite(n)) continue;
+      if (n !== 1 && !this.base.locations[String(n)]) continue;
+      const locName = `location_${n}`;
+      const quests = n === 1 ? this.base.quests : this.base.locations[String(n)].quests;
+      for (const [questName, quest] of Object.entries(quests)) {
+        const enabled = state.enabled[questName] ?? [];
+        if (!enabled.length) continue;
+        let setup: Action[] | null = null;
+        for (const block of this.questActionBlocks(quest)) {
+          const enables = block.some((a) =>
+            (a.type === "enable_sub_quest" || a.type === "next_sub_quest" || a.type === "open_next_sub_quest") &&
+            enabled.includes(a.name));
+          if (!enables) continue;
+          const journalActs = block.some((a) =>
+            (a.type === "add_quest" || a.type === "add_task" || a.type === "add_task_count") &&
+            a.quest_name === questName && (a.location || locName) === locName);
+          if (journalActs) setup = block;
+        }
+        if (!setup) continue;
+        for (const a of setup) {
+          if (a.type === "set_pests_key" && !state.pestsKey && a.key) state.pestsKey = a.key;
+        }
+        const addQuest = setup.find((a) => a.type === "add_quest" && a.quest_name === questName && (a.location || locName) === locName);
+        const tasks = setup.filter((a): a is Extract<Action, { type: "add_task" | "add_task_count" }> =>
+          (a.type === "add_task" || a.type === "add_task_count") && a.quest_name === questName && (a.location || locName) === locName);
+        if (!addQuest || addQuest.type !== "add_quest") continue;
+        state.journal ??= {};
+        let entry = state.journal[`${locName}/${questName}`];
+        if (!entry) {
+          entry = { person: addQuest.person, location: locName, quest: questName, tasks: [] };
+          state.journal[`${locName}/${questName}`] = entry;
+        } else if (!Array.isArray(entry.tasks)) {
+          entry.tasks = [];
+        }
+        for (const a of tasks) {
+          const count = a.type === "add_task_count" ? Number(a.count) : undefined;
+          const task = entry.tasks.find((t) => t.item === a.item);
+          if (task) {
+            if (count === undefined) delete task.count;
+            else task.count = count;
+          } else {
+            entry.tasks.push(count === undefined ? { item: a.item } : { item: a.item, count });
+          }
+        }
+      }
+    }
+    // предметы, которые падают из вредителей (bugs[*].items)
+    const drops = new Set<string>();
+    for (const bug of Object.values(this.base.bugs)) {
+      for (const it of String(bug.items ?? "").split(";")) {
+        const name = it.trim();
+        if (name) drops.add(name);
+      }
+    }
+    for (const state of Object.values(this.questStates)) {
+      for (const entry of Object.values(state?.journal ?? {})) {
+        for (const task of entry?.tasks ?? []) {
+          if (!drops.has(task.item)) continue;
+          const need = Math.max(0, (task.count ?? 1) - (this.items[task.item] ?? 0));
+          this.bugItems[task.item] = Math.max(this.bugItems[task.item] ?? 0, need);
+        }
+      }
+    }
   }
 
   /** Новая игра текущего игрока: его сохранение стирается. */

@@ -21,10 +21,8 @@ import { Statue } from "./statue";
 import { rollPrize } from "./prizes";
 import { ParticleLayer } from "./particles";
 import { bugForDifficulty, parseBugSpec } from "./bugs";
+import { DayTimer, WellControl } from "./farm-sim";
 import { COLOR, dialog, floatPoints, H, image, loadImages, pop, roundButton, shopButton, type ShopButton, tex, toast, W } from "./ui";
-
-/** Шаги обучения, уже сдвинутые под перенесённые кнопки. */
-const shiftedSteps = new WeakSet<object>();
 
 type Mode = "shop" | "day";
 
@@ -36,8 +34,6 @@ type Mode = "shop" | "day";
 const STATUE_BALLOONS: Record<string, [number, number]> = {
   owl: [680, 200], neptun: [700, 400], altar: [200, 500], horn: [620, 500], clock: [720, 500],
 };
-/** Статуи, чей эффект сделан (все пять). */
-const STATUE_EFFECTS = new Set(["owl", "neptun", "clock", "altar", "horn"]);
 
 class Filled extends Container {
   private readonly fill: Sprite;
@@ -169,10 +165,9 @@ export class Farm extends Container {
   private readonly clockSmall = new Container();
   private readonly clockBig = new Container();
   private bouquets: BouquetScreen | null = null;
-  private dayLeft = 0;
+  private readonly day = new DayTimer();
   private harvestedToday = 0;
   private expToday = 0;
-  private lastTick = -1;
   private bugs: Bug[] = [];
   /** «Нажмите эту кнопку для начала дня» каждые 10 с, когда растение уже куплено (exe 0x48e960, метка first_vegetation). */
   private readonly startReminder = new Reminder("farm");
@@ -188,8 +183,7 @@ export class Farm extends Container {
   /** Колодец (WellControl, 0x4afac0): пауза после использования и наполнение ведра в секундах (0 … fill_time). */
   /** Серии быстрых действий: сбор и полив считаются отдельно. */
   private readonly combo = { gather: 1, pour: 1 };
-  private wellCooldown = 0;
-  private wellProgress = 0;
+  private readonly wellCtrl = new WellControl();
   private endPrompt: Container | null = null;
   /** Пустая грядка, на которой сейчас показана кнопка «Посадить растение». */
   private plantTarget: RidgeView | null = null;
@@ -269,13 +263,7 @@ export class Farm extends Container {
     this.startBtn = roundButton(t.buttons.start_new_day ?? "Начать День", () => void this.startDay());
     // в XML 527; −110, но кнопка заходит на часы дня — сдвинута влево, чтобы не накладываться на них
     this.startBtn.position.set(482 + 103, -110 + 99);
-    // подсказка start_day подсвечивает кнопку по XML (528; -110) — сдвигаем её вместе с кнопкой (один раз на набор правил)
-    const startStep = rules.tutorial_steps.start_day;
-    if (startStep && !shiftedSteps.has(startStep)) {
-      shiftedSteps.add(startStep);
-      startStep.pos[0] += 482 - 527;
-      startStep.image_pos[0] += 482 - 527;
-    }
+    // подсказка start_day уже экспортирована со сдвигом под эту кнопку (export_mf1.py), здесь правила не меняются
     this.townBtn = roundButton(t.buttons.to_town_from_shop ?? "В Город", () => {
       audio.play("btn_simple_button_activated");
       this.events.toTown();
@@ -399,7 +387,7 @@ export class Farm extends Container {
     // tutorial/<вид>: пузырь у статуи, пока её можно купить (baloon_pos из properties_ru.xml)
     for (const st of this.statues) {
       const at = STATUE_BALLOONS[st.kind];
-      if (at && !g.statues[st.kind] && this.statueCanBuy(st.kind) && tut.show(st.kind, ...at)) this.setBuyTarget(st.kind);
+      if (at && !g.statues[st.kind] && g.statueCanBuy(st.kind) && tut.show(st.kind, ...at)) this.setBuyTarget(st.kind);
     }
   }
 
@@ -424,10 +412,9 @@ export class Farm extends Container {
     }
     this.tutorial.hide();
     this.mode = "day";
-    this.dayLeft = this.game.dayCur;
+    this.day.start(this.game.dayCur);
     this.harvestedToday = 0;
     this.expToday = 0;
-    this.lastTick = -1;
     this.startBtn.visible = false;
     this.townBtn.visible = false;
     this.clearShop();
@@ -437,9 +424,8 @@ export class Farm extends Container {
     this.slowLeft = 0;
     this.hitCombo = 0;
     this.game.trophyBook.dayStarted(this.ridges.filter((r) => r.plant).length);
-    this.wellCooldown = 0;
-    this.wellProgress = this.wellDef().fill_time;
-    this.pail.level = 1;
+    this.wellCtrl.startDay(this.wellDef());
+    this.pail.level = this.wellCtrl.frac(this.wellDef());
     // погода дня (exe, 0x411bbe): до 5-го дня всегда обычная, дальше rand() % 3 — поровну обычная, солнце, дождь
     const w: Weather = this.game.day < 5 ? "normal" : (["normal", "sun", "rain"] as const)[Math.floor(Math.random() * 3)];
     this.game.weather = w;
@@ -524,10 +510,9 @@ export class Farm extends Container {
     }
     const day = this.game.day;
     this.game.trophyBook.dayEnded();
-    this.game.day += 1;
     // exe 0x42f670: на границе дней BugArriver выбирает новую волну — длинные паузы группы не переносятся
     this.arriver.nextDay();
-    this.game.advanceDayLength();
+    this.game.nextDay();
     this.events.dayEnded();
     this.game.changed();
     // итоги дня — только если включены в опциях (в оригинале после «Закончить День» сразу начинается подготовка)
@@ -594,16 +579,12 @@ export class Farm extends Container {
     }
     // часы (0x5057d0): замедление держится max_activete_time секунд, потом снова 1
     if (this.slowLeft > 0 && (this.slowLeft -= dt) <= 0) this.slow = 1;
-    this.dayLeft -= dt;
+    const { tick, ended } = this.day.tick(dt);
     // стрелка часов проходит верхнюю половину циферблата за день
-    this.pointer.rotation = CLOCK_ANGLE[0] - (CLOCK_ANGLE[1] - CLOCK_ANGLE[0]) * (1 - Math.max(0, this.dayLeft) / this.game.dayCur);
+    this.pointer.rotation = CLOCK_ANGLE[0] - (CLOCK_ANGLE[1] - CLOCK_ANGLE[0]) * (1 - this.day.frac(this.game.dayCur));
     // последние пять секунд тикают часы (звук tick.ogg)
-    const left = Math.ceil(this.dayLeft);
-    if (left <= 5 && left > 0 && left !== this.lastTick) {
-      this.lastTick = left;
-      audio.play("tick");
-    }
-    if (this.dayLeft <= 0) this.promptEndDay();
+    if (tick !== null) audio.play("tick");
+    if (ended) this.promptEndDay();
   }
 
   // ================================================================ опыт и особые умения
@@ -1080,16 +1061,14 @@ export class Farm extends Container {
    */
   private updateWell(dt: number) {
     const w = this.wellDef();
-    if (this.wellCooldown <= 0) this.wellProgress = Math.min(w.fill_time, this.wellProgress + dt);
-    else this.wellCooldown -= dt;
-    this.pail.level = this.wellProgress / w.fill_time;
+    this.wellCtrl.update(dt, w);
+    this.pail.level = this.wellCtrl.frac(w);
   }
 
   /** Курсор с бочкой над колодцем и ведром — только днём и пока в ведре есть вода. */
   private syncWellCursor() {
     const w = this.wellDef();
-    const liters = Math.floor((this.wellProgress / w.fill_time) * w.water_capacity + 0.5);
-    const cursor = this.mode === "day" && this.game.well && liters > 0 ? "pour" : "default";
+    const cursor = this.mode === "day" && this.game.well && this.wellCtrl.liters(w) > 0 ? "pour" : "default";
     this.well.cursor = cursor;
     this.pail.cursor = cursor;
   }
@@ -1099,11 +1078,9 @@ export class Farm extends Container {
     if (this.mode !== "day" || this.paused) return;
     const w = this.wellDef();
     const room = this.game.waterMax - this.game.water;
-    const n = Math.min(Math.floor((this.wellProgress / w.fill_time) * w.water_capacity + 0.5), room);
+    const n = this.wellCtrl.take(w, room);
     if (n <= 0) return room <= 0 ? toast(this.ui, "Бочки полны") : undefined;
     this.game.water += n;
-    this.wellProgress = 0;
-    this.wellCooldown = w.delay;
     this.pail.level = 0;
     audio.play("well_use");
     this.game.changed();
@@ -1302,7 +1279,7 @@ export class Farm extends Container {
         // buy_barrel: смещение (10; 50) от объекта
         at: [nextBarrel.position[0] + 10 + 50, nextBarrel.position[1] + 50 + 30],
         button: () => {
-          const b = shopButton("small", price(cost), t.buttons.buy_barrel ?? "Купить", () => this.buyStorage("barrels", nextBarrel.price));
+          const b = shopButton("small", price(cost), t.buttons.buy_barrel ?? "Купить", () => this.buyStorage("barrels"));
           b.setEnabled(g.gold >= cost);
           return b;
         },
@@ -1319,7 +1296,7 @@ export class Farm extends Container {
         key: "box",
         at: [nextBox.position[0] + 20 + 50, nextBox.position[1] + 35 + 30],
         button: () => {
-          const b = shopButton("small", price(cost), t.buttons.buy_box ?? "Купить", () => this.buyStorage("boxes", nextBox.price));
+          const b = shopButton("small", price(cost), t.buttons.buy_box ?? "Купить", () => this.buyStorage("boxes"));
           b.setEnabled(g.gold >= cost);
           return b;
         },
@@ -1341,7 +1318,7 @@ export class Farm extends Container {
     for (const st of this.statues) {
       const lv = this.rules.statues?.[st.kind]?.levels[g.statues[st.kind] ?? 0];
       const at = this.rules.shop_positions[st.kind];
-      if (!lv || !at || !this.statueCanBuy(st.kind)) continue;
+      if (!lv || !at || !g.statueCanBuy(st.kind)) continue;
       const cost = g.buyPrice(lv.price);
       buyables.push({
         key: st.kind,
@@ -1410,8 +1387,7 @@ export class Farm extends Container {
       width: 560,
       bind: (fn) => (close = fn),
     });
-    if (!this.rules.vegetations[chosen]) return;
-    this.game.gold -= g.buyPrice(this.rules.vegetations[chosen].price_buy);
+    if (!this.rules.vegetations[chosen] || !this.game.buySeed(chosen)) return;
     r.setPlant(chosen);
     audio.play("vegetation_buy");
     // exe 0x465c30: покупка растения ставит метку first_vegetation и ставит в очередь подсказку «Начать День»
@@ -1432,7 +1408,7 @@ export class Farm extends Container {
       buttons: [{ text: t.buttons.yes ?? "Да", value: "ok" }, { text: t.buttons.no ?? "Нет", value: "no" }],
     });
     if (res !== "ok") return;
-    this.game.gold += cost;
+    this.game.sellPlant(p.name);
     r.clearPlant();
     audio.play("vegetation_sell");
     this.afterPurchase();
@@ -1448,33 +1424,17 @@ export class Farm extends Container {
       buttons: [{ text: t.buttons.yes ?? "Да", value: "ok" }, { text: t.buttons.no ?? "Нет", value: "no" }],
     });
     if (res !== "ok") return;
-    this.game.gold -= price;
-    this.game.boughtRidges.push(i);
+    if (!this.game.buyRidge(i)) return;
     this.addRidge(this.rules.ridges_for_sale[i]);
     audio.play("ridge_install");
     this.afterPurchase();
   }
 
-  private buyStorage(kind: "barrels" | "boxes", base: number) {
-    const price = this.game.buyPrice(base);
-    if (this.game.gold < price) return this.notEnough();
-    this.game.gold -= price;
-    this.game[kind] += 1;
+  private buyStorage(kind: "barrels" | "boxes") {
+    if (!this.game.buyStorage(kind)) return this.notEnough();
     audio.play(kind === "barrels" ? "bochka_buy" : "box_buy");
     this.renderStorages();
     this.afterPurchase();
-  }
-
-  /**
-   * Статую можно купить или улучшить (exe 0x4fe0c0): уровень меньше числа уровней и есть метка shop_<вид>_<уровень+1>
-   * (сова — по дню, остальные — квест add_<вид> вместе с метками). Алтарь и горн бросают призы (dropped_items), их в
-   * порте ещё нет, — эти статуи пока не продаются.
-   */
-  private statueCanBuy(kind: string) {
-    if (!STATUE_EFFECTS.has(kind)) return false;
-    const levels = this.rules.statues?.[kind]?.levels.length ?? 0;
-    const level = this.game.statues[kind] ?? 0;
-    return level < levels && this.game.hasMark(`shop_${kind}_${level + 1}`);
   }
 
   /** Статуя видна, когда куплена; пока её можно купить — между днями полупрозрачна (exe 0x4fe260). */
@@ -1489,7 +1449,7 @@ export class Farm extends Container {
         continue;
       }
       this.statueShown[st.kind] = 0;
-      st.visible = this.mode === "shop" && this.statueCanBuy(st.kind);
+      st.visible = this.mode === "shop" && this.game.statueCanBuy(st.kind);
       st.alpha = 0.5;
       if (st.visible) st.showGhost(1);
     }
@@ -1538,12 +1498,8 @@ export class Farm extends Container {
   }
 
   private buyStatue(kind: string) {
-    const lv = this.rules.statues?.[kind]?.levels[this.game.statues[kind] ?? 0];
-    if (!lv || !this.statueCanBuy(kind)) return;
-    const price = this.game.buyPrice(lv.price);
-    if (this.game.gold < price) return this.notEnough();
-    this.game.gold -= price;
-    this.game.statues[kind] = (this.game.statues[kind] ?? 0) + 1;
+    if (!this.game.nextStatue(kind)) return;
+    if (!this.game.buyStatue(kind)) return this.notEnough();
     audio.play("well_buy");
     this.syncStatues();
     this.renderStorages();
@@ -1551,14 +1507,8 @@ export class Farm extends Container {
   }
 
   private buyWell() {
-    const offer = this.wellOffer();
-    if (!offer.canBuy) return;
-    const price = this.game.buyPrice(this.rules.well_items?.[offer.name]?.price ?? this.rules.well.price);
-    if (this.game.gold < price) return this.notEnough();
-    this.game.gold -= price;
-    // exe 0x4333d0: старый колодец убирается, ставится новый, уровень + 1
-    this.game.wellLevel += 1;
-    this.game.well = true;
+    if (!this.wellOffer().canBuy) return;
+    if (!this.game.buyWell()) return this.notEnough();
     this.syncWell();
     audio.play("well_buy");
     this.renderStorages();
@@ -1607,14 +1557,12 @@ export class Farm extends Container {
     };
     const refresh = () => {
       water.text = fmt(t.buy_water.water, { current: g.water, total: g.waterMax });
-      priceLabel.text = fmt(t.buttons.water_price, { price: g.buyPrice(this.rules.prices.water) });
+      const price = g.buyPrice(this.rules.prices.water);
+      priceLabel.text = fmt(t.buttons.water_price, { price });
     };
     const buy = (n: number) => {
-      const price = g.buyPrice(this.rules.prices.water);
-      const k = Math.min(n, g.waterMax - g.water, Math.floor(g.gold / price));
-      if (k <= 0) return g.gold < price ? this.notEnough() : toast(layer, "Бочки полны", W / 2, 300);
-      g.gold -= k * price;
-      g.water += k;
+      const k = g.buyWater(n);
+      if (k <= 0) return g.gold < g.waterPrice ? this.notEnough() : toast(layer, "Бочки полны", W / 2, 300);
       audio.play(n > 1 ? "buy_water_all" : "buy_water");
       g.changed();
       refresh();

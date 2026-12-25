@@ -1,12 +1,52 @@
 // Движок квестов «Фермы Айрис»: условия и действия из xml/locations/location_1_quests.xml.
 import type { Game } from "./state";
 
-export interface Cond {
-  type: string;
-  [k: string]: string;
-}
+/** Условие квеста (enable_condition / active_if): атрибуты из XML приходят строками. */
+export type Cond =
+  | { type: "have_mark"; mark: string }
+  | { type: "have_items"; name: string; count: string }
+  | { type: "quest_status"; name: string; status: string }
+  | { type: "have_empty_ridge" }
+  | { type: "day_delay"; id: string; delay: string };
 
-export type Action = Cond;
+/** Действие квеста: дискриминированное объединение по type; обязательные атрибуты каждого вида. */
+export type Action =
+  // части квеста
+  | { type: "enable_sub_quest" | "disable_sub_quest" | "next_sub_quest" | "open_next_sub_quest"; name: string }
+  // метки
+  | { type: "set_mark" | "reset_mark"; mark: string }
+  | { type: "set_mark_if_mark"; condition_mark: string; mark: string }
+  // снимок фермы перед испытанием
+  | { type: "store_state" | "restore_state" }
+  // переключатели магазина и ключ вредителей
+  | { type: "enable_buy_well" | "enable_buy_water" | "enable_manual_work"; enable: string }
+  | { type: "set_pests_key"; key: string }
+  | { type: "enable_bug_item"; item: string; count: string }
+  | { type: "reset_bug_item"; item: string }
+  // журнал заданий (экран квестов)
+  | { type: "add_quest"; person: string; quest_name: string; location?: string }
+  | { type: "add_task"; item: string; quest_name: string; location?: string }
+  | { type: "add_task_count"; item: string; count: string; quest_name: string; location?: string }
+  | { type: "remove_quest" | "remove_all_task"; quest_name: string; location?: string }
+  | { type: "update_quest_title"; quest_name: string; title_from: string; location?: string }
+  | { type: "change_quest_person"; quest_name: string; person: string; location?: string }
+  | { type: "set_quest_status"; status: string }
+  // ферма, склад, магазин
+  | { type: "set_barrels" | "set_boxes" | "set_max_barrels" | "set_max_boxes" | "set_money"; count: string }
+  | { type: "remove_well"; count?: string }
+  | { type: "add_well" }
+  | { type: "set_ridges"; installed: string; not_installed: string }
+  | { type: "add_items" | "remove_items"; name: string; count: string }
+  | { type: "enable_buy_vegetation" | "disable_buy_vegetation" | "add_vegetation" | "remove_vegetation"; name: string }
+  | { type: "remove_all_vegetations" | "clear_bouquets" }
+  // волны, оружие, статуи, медали
+  | { type: "enable_bug_wave" | "disable_bug_wave"; name: string }
+  | { type: "add_weapon"; name: string }
+  | { type: "add_owl" | "add_neptun" | "add_altar" | "add_horn" | "add_clock" }
+  | { type: "add_dragon_medal1" | "add_dragon_medal2" | "add_dragon_medal3" }
+  // Робин, города и фермы
+  | { type: "enable_helper" | "disable_helper" }
+  | { type: "enable_town" | "disable_town" | "enable_farm" | "disable_farm"; name: string };
 
 /** Списки имён в атрибутах квестов: «p_romashka_1; p_romashka_2; …» (exe 0x412ce0). */
 function nameList(v: string | undefined): string[] {
@@ -49,8 +89,8 @@ export interface QuestState {
   marks?: string[];
   /** day_delay: день, когда условие впервые стало выполнимым. */
   delays: Record<string, number>;
-  /** Записи об открытии городов, ферм и т. п. (устаревшее поле старых сохранений). */
-  unlocks: string[];
+  /** Устаревшее поле старых сохранений (переносится и удаляется при загрузке). */
+  unlocks?: string[];
   /** Предметы квестов (не плоды и не деньги): ракушки улиток и т. п. */
   /** Устарело: предметы квестов теперь общие (Game.items) — их приносят из одной локации в другую. */
   items?: Record<string, number>;
@@ -110,7 +150,7 @@ export interface StoredState {
 export function newQuestState(quests: Record<string, Quest>): QuestState {
   return {
     enabled: Object.fromEntries(Object.entries(quests).map(([k, q]) => [k, [...q.enabled_sub_quests]])),
-    status: {}, delays: {}, unlocks: [],
+    status: {}, delays: {},
   };
 }
 
@@ -222,11 +262,10 @@ export class QuestEngine {
     const sails = actions.some((x) => x.type === "disable_sub_quest" && (x.name === "travel" || x.name === "wait_travel"));
     if (sails || actions.some((x) => x.type === "disable_town" && x.name === here())) {
       const to = actions.find((x) => x.type === "enable_town" && x.name !== here());
-      const n = Number(to?.name?.replace("location_", ""));
+      const n = to?.type === "enable_town" ? Number(to.name.replace("location_", "")) : 0;
       if (n) this.travel = n;
     }
     for (const a of actions) {
-      const n = Number(a.count ?? 0);
       switch (a.type) {
         case "enable_sub_quest":
           enable(a.name);
@@ -239,7 +278,7 @@ export class QuestEngine {
         // и ещё ставит новой части флаг +0x58; где флаг читается, не найдено — здесь не используется
         case "next_sub_quest":
         case "open_next_sub_quest":
-          if (a.name) enable(a.name);
+          enable(a.name);
           if (current && current !== a.name) disable(current);
           break;
         // exe 0x481721: метка ставится, только если уже есть condition_mark (casual / hardcore — сложность)
@@ -280,10 +319,10 @@ export class QuestEngine {
         // exe 0x483b34: атрибут enable (bool) читается в заранее обнулённый байт (0x5ac260) —
         // без атрибута покупка колодца запрещается
         case "enable_buy_well":
-          g.wellBuy = a.enable ? a.enable !== "false" : false;
+          g.wellBuy = a.enable !== "false";
           break;
         case "set_pests_key":
-          st.pestsKey = a.key ?? "";
+          st.pestsKey = a.key;
           break;
         case "add_quest": {
           const location = a.location || here();
@@ -292,9 +331,8 @@ export class QuestEngine {
         }
         case "add_task":
         case "add_task_count": {
-          // exe читает только атрибут item; записи с name= (в loc4 exams) игра пропускает
-          const e = a.item ? st.journal?.[`${a.location || here()}/${a.quest_name}`] : undefined;
-          if (e) e.tasks.push(a.type === "add_task" ? { item: a.item } : { item: a.item, count: n });
+          const e = st.journal?.[`${a.location || here()}/${a.quest_name}`];
+          if (e) e.tasks.push(a.type === "add_task" ? { item: a.item } : { item: a.item, count: Number(a.count) });
           break;
         }
         case "remove_all_task": {
@@ -312,16 +350,16 @@ export class QuestEngine {
         // циклом 0x483e79 — позиции те же, что в water_storage). set_max_barrels 0x483d20 / set_max_boxes
         // 0x483f68 — предел докупки.
         case "set_barrels":
-          g.barrels = n;
+          g.barrels = Number(a.count);
           break;
         case "set_boxes":
-          g.boxes = n;
+          g.boxes = Number(a.count);
           break;
         case "set_max_barrels":
-          st.maxBarrels = a.count === undefined ? undefined : n;
+          st.maxBarrels = Number(a.count);
           break;
         case "set_max_boxes":
-          st.maxBoxes = a.count === undefined ? undefined : n;
+          st.maxBoxes = Number(a.count);
           break;
         // exe атрибутов не читает: remove_well (0x48229c → 0x433560) убирает колодец целиком — count="1"
         // в данных игнорируется; add_well (0x482312 → 0x4334b0) ставит колодец заново, только если его нет
@@ -338,19 +376,19 @@ export class QuestEngine {
           break;
         case "enable_buy_water":
           // exe 0x483bd8: тот же обнулённый байт — без атрибута покупка воды запрещается
-          st.waterBuy = a.enable ? a.enable !== "false" : false;
+          st.waterBuy = a.enable !== "false";
           break;
         case "enable_manual_work":
           // exe 0x483c7c: без атрибута ручная работа запрещается
-          st.manualWork = a.enable ? a.enable !== "false" : false;
+          st.manualWork = a.enable !== "false";
           break;
         case "set_ridges": {
           // exe 0x4840c2: installed — сколько грядок стоит, not_installed — сколько можно докупить
           // (0x44afc0 → уведомление 0x434f20)
           const at = g.rules.ridges.length;
-          const installed = Number(a.installed ?? 0);
+          const installed = Number(a.installed);
           st.ridgeCap = Math.min(at, installed);
-          st.saleCap = Math.max(0, installed - at) + Number(a.not_installed ?? 0);
+          st.saleCap = Math.max(0, installed - at) + Number(a.not_installed);
           g.boughtRidges = Array.from({ length: Math.max(0, Math.min(installed - at, g.rules.ridges_for_sale.length)) }, (_, i) => i);
           break;
         }
@@ -417,22 +455,26 @@ export class QuestEngine {
           break;
         // exe 0x480a21 → 0x44be90 (money) / 0x44bb70 (items): только меняет деньги/инвентарь, без всплывашки.
         // exe: name — список через «;», действие применяется к каждому (0x412ce0)
-        case "add_items":
+        case "add_items": {
+          const n = Number(a.count);
           for (const name of nameList(a.name)) {
             if (name === "money" || name === "crystal") g.gold += n;
             else if (g.rules.products[name]) g.storage.set(name, (g.storage.get(name) ?? 0) + n);
             else g.items[name] = (g.items[name] ?? 0) + n;
           }
           break;
-        case "remove_items":
+        }
+        case "remove_items": {
+          const n = Number(a.count);
           for (const name of nameList(a.name)) {
             if (name === "money" || name === "crystal") g.gold = Math.max(0, g.gold - n);
             else if (g.rules.products[name]) g.storage.set(name, Math.max(0, (g.storage.get(name) ?? 0) - n));
             else g.items[name] = Math.max(0, (g.items[name] ?? 0) - n);
           }
           break;
+        }
         case "set_money":
-          g.gold = n;
+          g.gold = Number(a.count);
           break;
         case "enable_buy_vegetation":
           for (const name of nameList(a.name)) if (!g.seeds.includes(name)) g.seeds.push(name);
@@ -470,7 +512,7 @@ export class QuestEngine {
           break;
         case "enable_bug_item":
           // exe 0x480926 → 0x44b550: запись создаётся или обновляется — лимит назначается, а не прибавляется
-          g.bugItems[a.item] = n;
+          g.bugItems[a.item] = Number(a.count);
           break;
         case "enable_town":
         case "disable_town":
