@@ -346,11 +346,13 @@ export class QuestEngine {
         // перестройка фермы на этапах квестов (3-я и 4-я локации: store_state → set_* → restore_state).
         // Диспетчер действий — 0x4808f0 (огромная цепочка сравнений имени узла). set_barrels 0x483dcd и
         // set_boxes 0x484015 ставят счётчик (count, без атрибута — 0x7fffffff) и уведомляют ферму
-        // (0x4a9f80/0x47d2a0): бочки и ящики стоят на стандартных местах из XML (бочки exe расставляет
-        // циклом 0x483e79 — позиции те же, что в water_storage). set_max_barrels 0x483d20 / set_max_boxes
-        // 0x483f68 — предел докупки.
+        // (0x4a9f80/0x47d2a0): бочки и ящики стоят на стандартных местах из XML. Цикл 0x483e79 у set_barrels
+        // не расставляет бочки, а доливает воду: создаёт объекты Water (0x4bccd0) и добавляет в инвентарь
+        // (0x44bb70), пока воды меньше вместимости бочек (0x4bcf60 → 0x470020 против 0x433110); лишнюю воду
+        // не убирает. set_max_barrels 0x483d20 / set_max_boxes 0x483f68 — предел докупки.
         case "set_barrels":
           g.barrels = Number(a.count);
+          g.water = Math.max(g.water, g.waterMax);
           break;
         case "set_boxes":
           g.boxes = Number(a.count);

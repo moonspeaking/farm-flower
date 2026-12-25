@@ -66,3 +66,22 @@ test("меню, окно опций и запуск фермы работают 
   expect(state.ridges).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test("титры открываются кнопкой version и закрываются по Esc без ошибок", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await boot(page);
+  const worldChildren = () => (window as unknown as { __game: { app: { stage: { children: { children: unknown[] }[] } } } }).__game.app.stage.children[0].children.length;
+  const before = await page.evaluate(worldChildren);
+  // кнопка version главного меню (25; 570), 38×25 → центр 44;582
+  await page.mouse.click(44, 582);
+  await page.waitForFunction((n) => (window as unknown as { __game: { app: { stage: { children: { children: unknown[] }[] } } } }).__game.app.stage.children[0].children.length > n, before, { timeout: 5000 });
+  // первые строки появляются сразу, следующие раз в секунду: ждём пару тиков и анимацию жука
+  await page.waitForTimeout(2200);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction((n) => (window as unknown as { __game: { app: { stage: { children: { children: unknown[] }[] } } } }).__game.app.stage.children[0].children.length === n, before, { timeout: 5000 });
+  expect(errors).toEqual([]);
+});

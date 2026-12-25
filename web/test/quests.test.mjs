@@ -173,3 +173,22 @@ test("квестовая цепочка всех локаций проходит
     assert.equal(g.hasMark("need_toplivo"), false, `${difficulty}: временная метка need_toplivo должна сбрасываться`);
   }
 });
+
+test("set_barrels доливает воду до вместимости новых бочек и не отнимает лишнюю (exe 0x483dcd)", () => {
+  const g = new Game(rules);
+  const eng = new QuestEngine(rules.quests, g, {
+    removeAllVegetations() {}, addVegetation() { return false; }, removeVegetation() {}, marked() {}, hasEmptyRidge() { return false; }, location: () => g.loc,
+  });
+  // одна бочка (8 л), в ней 3 л; set_barrels на 2 (8 + 8 = 16 л) доливает до 16
+  g.barrels = 1;
+  g.water = 3;
+  eng.run([{ type: "set_barrels", count: "2" }], "test", "sub");
+  assert.equal(g.barrels, 2);
+  assert.equal(g.water, 16);
+  // лишнюю воду (30 > 16) действие не урезает: цикл долива видит воду >= вместимости и не трогает её
+  g.barrels = 1;
+  g.water = 30;
+  eng.run([{ type: "set_barrels", count: "2" }], "test", "sub");
+  assert.equal(g.barrels, 2);
+  assert.equal(g.water, 30);
+});
