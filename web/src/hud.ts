@@ -10,11 +10,20 @@ import { COLOR, image, pop, tex, textButton } from "./ui";
 
 /** Стручок опыта на панели — полоса hud_bob (bob_progress.jpg): 26 кадров 99×39, от пустого стручка до полного, с крупными горошинами. */
 const HUD_BOB_FRAMES = 26;
+const hudBobTextures: (Texture | undefined)[] = [];
 function hudBobFrame(frame: number) {
-  const t = tex("hud_bob");
-  const h = Math.floor(t.height / HUD_BOB_FRAMES);
-  return new Texture({ source: t.source, frame: new Rectangle(t.frame.x, t.frame.y + frame * h, t.width, h) });
+  const f = Math.max(0, Math.min(HUD_BOB_FRAMES - 1, frame));
+  let out = hudBobTextures[f];
+  if (!out) {
+    const t = tex("hud_bob");
+    const h = Math.floor(t.height / HUD_BOB_FRAMES);
+    out = new Texture({ source: t.source, frame: new Rectangle(t.frame.x, t.frame.y + f * h, t.width, h) });
+    hudBobTextures[f] = out;
+  }
+  return out;
 }
+/** Период пульсации подсветки нерастраченных очков умений, с (раньше было ~1 с — мигало слишком часто). */
+const GLOW_PERIOD = 3;
 
 export interface HudEvents {
   /** Нажали на полоску опыта (view_button) — открыть окно умений. */
@@ -34,6 +43,7 @@ export class Hud extends Container {
   blinkOn = true;
   private readonly particles = new ParticleLayer();
   private shown: Record<"storage" | "water" | "money", number> | null = null;
+  private bobFrame = -1;
 
   constructor(rules: Rules, private readonly game: Game, events: HudEvents) {
     super();
@@ -142,7 +152,10 @@ export class Hud extends Container {
     const [cur, need] = g.levelProgress;
     // опыт — стручок на панели: кадр bob_prog (10 кадров) по доле до следующего уровня, горошины растут слева направо
     const frame = Math.round(Math.min(1, cur / need) * (HUD_BOB_FRAMES - 1));
-    this.pea.texture = hudBobFrame(frame);
+    if (frame !== this.bobFrame) {
+      this.bobFrame = frame;
+      this.pea.texture = hudBobFrame(frame);
+    }
   }
 
   /** Мигание рамки, пока есть неиспользованные очки умений. */
@@ -152,8 +165,8 @@ export class Hud extends Container {
     const on = this.blinkOn && this.game.skillPoints > 0;
     this.glow.visible = on;
     if (on) {
-      this.glow.texture = this.pea.texture;
-      this.glow.alpha = 0.25 + 0.25 * Math.sin(this.blink * 6);
+      if (this.glow.texture !== this.pea.texture) this.glow.texture = this.pea.texture;
+      this.glow.alpha = 0.25 + 0.25 * Math.sin((this.blink / GLOW_PERIOD) * Math.PI * 2);
     }
   }
 }
