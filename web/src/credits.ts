@@ -22,9 +22,11 @@
 // тогда список очищается, а когда кончились и строки титров — индекс сбрасывается (0x51919b) и цикл повторяется.
 // В каждом такте рисуется текст, затем жук (0x519408/0x51941e), а подсказка root/credits/@back — последней,
 // поверх строк (0x51943a); её позиция: x = 400 - ширина/2 (0x518f10), y = 550 (0x226). Esc закрывает экран.
-import { AnimatedSprite, Container, Rectangle, Texture, type Ticker } from "pixi.js";
+import { AnimatedSprite, Container, Rectangle, Texture } from "pixi.js";
+import { advanceSprite } from "./anim";
 import type { PopLabel } from "./popfont";
 import type { Rules } from "./rules";
+import { defaultRandom } from "./rng";
 import { COLOR, hasImage, loadImages, pop, tex, W } from "./ui";
 
 /** Список жуков заставки (properties_ru.xml loading/@bugs) — у каждой строки титров свой случайный. */
@@ -131,7 +133,7 @@ export async function creditsScreen(parent: Container, rules: Rules, onClose: ()
     const parity = (active % 2) as 0 | 1;
     const y = active * 90 + 50; // [0x8890d0]=90, [0x8890c8]=50
     const xStart = parity === 0 ? 900 : -100; // [0x889064], [0x889068]
-    const kind = kinds.length ? kinds[Math.floor(Math.random() * kinds.length)] : null;
+    const kind = kinds.length ? kinds[Math.floor(defaultRandom() * kinds.length)] : null;
 
     const row = new Container();
     const text = pop(textStr.replace(/\\n/g, "\n"), "Dialog", COLOR.white, { align: "left" });
@@ -185,7 +187,7 @@ export async function creditsScreen(parent: Container, rules: Rules, onClose: ()
     }
 
     // 4. кадр анимации жука за dt (0x79cdb0 → 0x792110)
-    line.bug?.update({ deltaTime: dt * 60 } as unknown as Ticker);
+    if (line.bug) advanceSprite(line.bug, dt);
 
     // 5. жук переезжает в новую целую float-позицию; дробная часть в draw exe даёт плавное pos.x (0x7918b0)
     line.bugX = Math.trunc(line.posX);

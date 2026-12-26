@@ -1,23 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { beforeEach, test } from "node:test";
+import { test } from "node:test";
 import { importTs } from "../import-ts.mjs";
 
 const rules = JSON.parse(await readFile(new URL("../public/data/rules.json", import.meta.url), "utf8"));
-const { Game, DayTimer, WellControl, bonusTier, comboDamage, dayWarning, rollDayWeather, wellDef, wellImage, wellOffer, wellName, ECONOM_POUR_LEFT, ECONOM_POUR_MULT, locationRules } = await importTs("./check-entry.ts");
-
-let entries = new Map();
-Object.defineProperty(globalThis, "localStorage", { value: {
-  getItem: (key) => entries.get(key) ?? null,
-  setItem: (key, value) => entries.set(key, value),
-  removeItem: (key) => entries.delete(key),
-} });
-beforeEach(() => {
-  entries = new Map([["iris-flower-profiles", JSON.stringify({ users: [{ id: "4", name: "Айрис" }], current: "4" })]]);
-});
+const { Game, MemoryStore, ActionCombo, DayTimer, WellControl, bonusTier, comboDamage, dayWarning, rollDayWeather, wellDef, wellImage, wellOffer, wellName, ECONOM_POUR_LEFT, ECONOM_POUR_MULT, locationRules } = await importTs("./check-entry.ts");
 
 test("покупки и продажи фермы — методы Game, без Pixi", () => {
-  const g = new Game(rules);
+  const g = new Game(rules, { store: new MemoryStore(), profile: "4" });
   g.gold = 1000;
   assert.equal(g.buySeed("romashka"), true);
   assert.equal(g.gold, 980); // price_buy 20
@@ -121,7 +111,7 @@ test("WellControl: наполнение, пауза после нажатия и
 });
 
 test("продажа продуктов и букетов идёт через методы Game", () => {
-  const g = new Game(rules);
+  const g = new Game(rules, { store: new MemoryStore(), profile: "4" });
   g.gold = 0;
   g.storage.set("p_romashka_1", 3);
   const unit = g.sellPrice(rules.products.p_romashka_1.price);
@@ -133,7 +123,7 @@ test("продажа продуктов и букетов идёт через м
   assert.equal(g.storage.get("p_romashka_1"), 0);
   assert.equal(g.gold, unit * 3);
 
-  const b = new Game(rules);
+  const b = new Game(rules, { store: new MemoryStore(), profile: "4" });
   b.gold = 0;
   b.bouquets.done = 0;
   b.autoSold = 0;
@@ -168,7 +158,7 @@ test("модели дня: погода, предупреждения, бону�
 });
 
 test("wellDef/wellImage: уровень колодца и его картинка", () => {
-  const g = new Game(rules);
+  const g = new Game(rules, { store: new MemoryStore(), profile: "4" });
   assert.equal(wellOffer(rules, g).name, "well_00");
   assert.equal(wellDef(rules, g).price, rules.well_items.well_00.price);
   g.well = true;
@@ -192,4 +182,35 @@ test("правила локаций кэшируются по набору пр�
   assert.notEqual(otherL3, l3);
   assert.notEqual(otherL3.quests, l3.quests);
   assert.equal(Object.isFrozen(l3), true);
+});
+
+test("ActionCombo: ступени бонуса, серия и раздельный сброс сбора/полива", () => {
+  const c = new ActionCombo();
+  assert.deepEqual(c.hit("gather", 0.1), { suffix: "_best", mult: 4, count: 1 });
+  assert.deepEqual(c.hit("gather", 0.4), { suffix: "_best", mult: 4, count: 2 });
+  assert.deepEqual(c.hit("gather", 0.6), { suffix: "_good", mult: 3, count: 3 });
+  assert.deepEqual(c.hit("gather", 0.9), { suffix: "", mult: 2, count: 4 });
+  assert.equal(c.hit("gather", 1), null);
+  assert.equal(c.hit("gather", 1.5), null);
+  assert.deepEqual(c.hit("pour", 0.2), { suffix: "_best", mult: 4, count: 1 });
+  c.miss("gather");
+  assert.deepEqual(c.hit("gather", 0.2), { suffix: "_best", mult: 4, count: 1 });
+  assert.deepEqual(c.hit("pour", 0.2), { suffix: "_best", mult: 4, count: 2 });
+});
+
+test("availableSeeds и cantAffordSeed: до shop_vegetation на первой ферме только стартовые растения", () => {
+  const g = new Game(rules, { store: new MemoryStore(), profile: "4" });
+  assert.deepEqual(g.availableSeeds(), ["romashka"]);
+  g.gold = 0;
+  assert.equal(g.cantAffordSeed(), true);
+  g.gold = 20;
+  assert.equal(g.cantAffordSeed(), false);
+  g.marks.push("shop_vegetation");
+  assert.deepEqual(g.availableSeeds(), [...rules.seeds]);
+  assert.ok(g.availableSeeds().length > 1);
+  // на другой локации ограничение первой фермы не действует
+  g.marks = g.marks.filter((m) => m !== "shop_vegetation");
+  g.switchLocation(2);
+  assert.deepEqual(g.availableSeeds(), [...g.seeds]);
+  assert.ok(g.availableSeeds().length > 1);
 });

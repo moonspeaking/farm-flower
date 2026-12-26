@@ -43,6 +43,7 @@ export async function comicsScreen(parent: Container, rules: Rules, key: string,
   await loadImages([`comics_${key}`]);
   return new Promise((resolve) => {
     const layer = new Container();
+    layer.label = "comic";
     /** Закрытие извне (переход в другую сцену): убираем слой и завершаем обещание, иначе очередь комиксов встанет. */
     const close = () => {
       if (layer.destroyed) return;

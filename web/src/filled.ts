@@ -1,5 +1,6 @@
 // Ёмкости с наполнением (бочка воды, ящик плодов, ведро колодца) и раскладка общего запаса по ним.
 import { Container, Sprite, Texture } from "pixi.js";
+import { context2d } from "./canvas";
 import { image, tex } from "./ui";
 
 /**
@@ -30,7 +31,7 @@ export class Filled extends Container {
       const cv = document.createElement("canvas");
       cv.width = c.width;
       cv.height = c.height;
-      const g = cv.getContext("2d")!;
+      const g = context2d(cv);
       g.drawImage(c.source.resource as CanvasImageSource, 0, shift);
       g.globalCompositeOperation = "destination-in";
       g.drawImage(tex(this.holeName).source.resource as CanvasImageSource, 0, 0);

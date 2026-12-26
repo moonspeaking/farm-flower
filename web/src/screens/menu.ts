@@ -1,7 +1,8 @@
 // Меню игры, слоты сохранений и окно опций.
 import { Container, Graphics, Rectangle } from "pixi.js";
 import { audio } from "../audio";
-import { Game, type Difficulty } from "../state";
+import { newGame, slotInfo, type GameContext } from "../game-context";
+import type { Game, Difficulty } from "../state";
 import { fmt, type Rules } from "../rules";
 import { SAVE_SLOTS } from "../profiles";
 import { COLOR, dialog, H, image, pop, textButton, toast, W } from "../ui";
@@ -79,6 +80,7 @@ export function saveLoadScreen(
   rules: Rules,
   mode: "save" | "load",
   actions: { exportFile?(): string; pick(slot: number | null): boolean; close(): void; /** Спрашивать «текущая игра будет потеряна» (load из меню игры). */ confirm?: boolean },
+  ctx: GameContext,
 ): () => void {
   const t = rules.texts;
   const ss = t.save_slot ?? {};
@@ -120,7 +122,7 @@ export function saveLoadScreen(
     const hs = mode === "load" && !imported ? [34, 45, 45, 45, 45, 45] : [45, 45, 45, 45, 45];
     let any = false;
     slots.forEach((slot, i) => {
-      const info = Game.slotInfo(slot);
+      const info = slotInfo(ctx, slot);
       if (info) any = true;
       const row = new Container();
       row.position.set(69, ys[i]);
@@ -169,8 +171,10 @@ export function saveLoadScreen(
   });
   const fileButton = textButton(mode === "save" ? "Скачать файл" : "Из файла", () => {
     if (mode === "save") {
+      const exportFile = actions.exportFile;
+      if (!exportFile) return;
       try {
-        const data = actions.exportFile!();
+        const data = exportFile();
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
         link.download = `farm-flower-day-${JSON.parse(data).day}.json`;
@@ -188,7 +192,7 @@ export function saveLoadScreen(
       const file = input.files?.[0];
       if (!file) return;
       try {
-        const game = new Game(rules);
+        const game = newGame(rules, ctx);
         if (!game.load(null, await file.text())) throw new Error();
         if (!alive) return;
         imported = game;
@@ -205,7 +209,7 @@ export function saveLoadScreen(
 
   const pick = async (slot: number | null) => {
     if (mode === "save" || imported) {
-      if (Game.slotInfo(slot)) {
+      if (slotInfo(ctx, slot)) {
         const ok = await dialog(layer, { body: ss.confirm || "Перезаписать?", buttons: [{ text: t.buttons.yes || "Да", value: "ok" }, { text: t.buttons.no || "Нет", value: "no" }] });
         if (ok !== "ok") return;
       }

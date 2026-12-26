@@ -1,5 +1,6 @@
 // Призы из вредителей «Цветка Стихий» (root/dropped_items, farm/prizes_set). exe: выбор приза 0x431e40.
 import type { DroppedItem } from "./rules";
+import { defaultRandom } from "./rng";
 
 export type PrizeSet = { k: number; prizes: string[] }[];
 
@@ -10,7 +11,7 @@ export type PrizeSet = { k: number; prizes: string[] }[];
  * чья difficults не пуста и не содержит текущую сложность, выкидывается из кандидатов. null — ничего не выпало.
  */
 export function rollPrize(set: PrizeSet, items: Record<string, DroppedItem>, mul: number, force: boolean, difficulty: string,
-  random = Math.random): string | null {
+  random = defaultRandom): string | null {
   let cand: string[] | null = null;
   if (force) {
     cand = set.flatMap((e) => e.prizes);

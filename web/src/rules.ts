@@ -1,6 +1,8 @@
 // Правила «Фермы Айрис» из xml/ оригинала (выгружает tools/export_mf1.py).
 import type { Quest } from "./quests";
 import { validateRules } from "./schema";
+import { defaultRandom, type Random } from "./rng";
+import type { LocationKey } from "./location-keys";
 
 export interface Vegetation {
   exp_for_pour?: number;
@@ -75,38 +77,6 @@ export interface BugDef {
   items: string;
   reincorn: string;
   anims: Record<string, BugAnim>;
-}
-
-/** Что отличает ферму и город локации 2–4 от локации 1 (корень rules.json описывает локацию 1). */
-export interface LocationRules {
-  day_time: number;
-  /** Длина дня: первая — day_min, после каждого дня запас растёт на day_inc, не выше day_max. */
-  day_min: number;
-  day_max: number;
-  day_inc: number;
-  seeds: string[];
-  ridges: Place[];
-  ridges_for_sale: Place[];
-  water_storage: StorageLevel[];
-  product_storage: StorageLevel[];
-  well: Rules["well"];
-  well_object: Rules["well_object"];
-  well_items: Rules["well_items"];
-  statues?: Rules["statues"];
-  prizes_set?: Rules["prizes_set"];
-  auto_bouquet?: Rules["auto_bouquet"];
-  prices: { ridge: number; water: number };
-  waves: Rules["waves"];
-  wave_delays: number[];
-  wave_keys: string[];
-  wave_loop: number;
-  arrive_positions: [number, number][];
-  bouquets: string[][];
-  bouquet_random: Rules["bouquet_random"];
-  shop_positions: Rules["shop_positions"];
-  obstacles: Place[];
-  quests: Record<string, Quest>;
-  holders: Record<string, Place>;
 }
 
 export type WellDef = Place & {
@@ -285,6 +255,9 @@ export interface Rules {
   };
 }
 
+/** Правила локации 2–5: те же поля Rules, которые она может переопределить; остальные берутся из корня. */
+export type LocationRules = Pick<Rules, LocationKey>;
+
 /** Замораживает правила целиком: данные игры неизменяемы после загрузки (поправки — только в экспортёре). */
 function deepFreeze<T>(v: T): T {
   if (v && typeof v === "object" && !Object.isFrozen(v)) {
@@ -332,7 +305,8 @@ export function locationRules(base: Rules, n: number): Rules {
 }
 
 /** Случайное число между a и b (в XML бывает min > max — берём как есть, порядок не важен). */
-export const rand = (a: number, b: number) => Math.min(a, b) + Math.random() * Math.abs(b - a);
+export const rand = (a: number, b: number, random: Random = defaultRandom) =>
+  Math.min(a, b) + random() * Math.abs(b - a);
 
 /** Подстановка %ключей% и переводы строк «\n» из строк оригинала. */
 export function fmt(s: string | undefined, vars: Record<string, string | number> = {}) {

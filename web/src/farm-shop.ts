@@ -76,7 +76,7 @@ export class FarmShop {
     };
 
     // грядки: «Посадить растение» только на одной (первой пустой) грядке; если денег не хватает ни на одно растение — красная (cant_buy)
-    const broke = this.cantAffordSeed();
+    const broke = g.cantAffordSeed();
     const empty = this.host.ridges().filter((r) => !r.plant);
     const target = this.plantTarget && empty.includes(this.plantTarget) ? this.plantTarget : (empty[0] ?? null);
     this.plantTarget = target;
@@ -250,20 +250,6 @@ export class FarmShop {
     }
   }
 
-  /** До открытия магазина ограничен ассортимент первой фермы, где растёт стартовый цветок. */
-  private availableSeeds() {
-    const g = this.game;
-    return g.loc === 1 && !g.hasMark("shop_vegetation")
-      ? g.seeds.filter((seed) => this.rules.start.vegetations.includes(seed))
-      : g.seeds;
-  }
-
-  /** Денег не хватает ни на одно из доступных растений. */
-  cantAffordSeed() {
-    const g = this.game;
-    return g.gold < Math.min(...this.availableSeeds().map((s) => g.buyPrice(this.rules.vegetations[s].price_buy)));
-  }
-
   notEnough() {
     toast(this.host.ui(), this.rules.texts.desc.not_enough_money ?? "Недостаточно денег");
   }
@@ -275,7 +261,7 @@ export class FarmShop {
     const content = new Container();
     const step = 150;
     let close: (v: string) => void = () => {};
-    const seeds = this.availableSeeds();
+    const seeds = g.availableSeeds();
     seeds.forEach((seed, i) => {
       const def = this.rules.vegetations[seed];
       const card = new Container();
@@ -315,12 +301,13 @@ export class FarmShop {
 
   async sellPlant(r: RidgeView) {
     const t = this.rules.texts;
-    const p = r.plant!;
+    const p = r.plant;
+    if (!p) return;
     const name = t.names[p.name] ?? p.name;
     const cost = this.game.sellPrice(p.def.price_sell);
     const res = await dialog(this.host.ui(), {
       offsetX: 30,
-      body: fmt(t.desc.apply_sell_vegetation, { vegetation_name: name }) + `\n${fmt(t.shop.sell_item_price, { price: cost })}`,
+      body: `${fmt(t.desc.apply_sell_vegetation, { vegetation_name: name })}\n${fmt(t.shop.sell_item_price, { price: cost })}`,
       buttons: [{ text: t.buttons.yes ?? "Да", value: "ok" }, { text: t.buttons.no ?? "Нет", value: "no" }],
     });
     if (res !== "ok") return;

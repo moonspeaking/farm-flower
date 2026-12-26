@@ -1,11 +1,14 @@
 // Состояние фермы, опыт и умения Айрис, заказы на букеты; сохранение между запусками.
-import { newQuestState, type Action, type DialogNode, type Quest, type QuestState } from "./quests";
+import { newQuestState, type QuestState } from "./quests";
 import { Trophies, type TrophyState } from "./trophies";
 import { locationRules } from "./rules";
-import { currentProfile, saveKey, SAVE_SLOTS, slotKey } from "./profiles";
 import type { ArriverState } from "./bug-arriver";
 import type { Rules } from "./rules";
 import { wellOffer } from "./well";
+import { Rng } from "./rng";
+import { fillOrders as fillOrderBook, orderPrice as priceOfOrder, replaceSold as replaceSoldOrder } from "./bouquet-model";
+import { readSaveRaw, writeSaveRaw, type SaveStore } from "./saves";
+import { decodeSave, encodeSave, type DecodedSave } from "./save-codec";
 
 export interface PlantSave {
   name: string;
@@ -73,95 +76,21 @@ export interface WorldState {
   farms: Record<string, boolean>;
 }
 
-interface SaveV3 {
-  version: 3;
-  day: number;
-  gold: number;
-  exp: number;
-  skills: Record<SkillName, number>;
-  kills: Record<string, number>;
-  gathered: Record<string, number>;
-  attackSpecific: Record<string, number>;
-  productSpecific: Record<string, number>;
-  tutorial: string[];
-  loc: number;
-  farms: Record<number, FarmState>;
-  nextWaves?: Record<number, number>;
-  weapons?: string[];
-  /** Робин: общий для всех ферм; в старых сохранениях флаг лежал в questStates. */
-  helper?: boolean;
-  owl?: boolean;
-  medals?: Record<string, number>;
-  trophies?: Record<string, TrophyState>;
-  questStates: Record<number, QuestState>;
-  world: WorldState;
-  marks?: string[];
-  difficulty?: Difficulty;
-  items?: Record<string, number>;
-  bugItems?: Record<string, number>;
-  /** Когда сохранение записано (штамп для строки слота в save_game/load_game; у старых автосейвов нет). */
-  savedAt?: number;
-}
-
-interface Save {
-  version: 2;
-  day: number;
-  gold: number;
-  water: number;
-  exp: number;
-  skills: Record<SkillName, number>;
-  kills: Record<string, number>;
-  gathered: Record<string, number>;
-  attackSpecific: Record<string, number>;
-  productSpecific: Record<string, number>;
-  barrels: number;
-  boxes: number;
-  well: boolean;
-  storage: Record<string, number>;
-  boughtRidges: number[];
-  plants: (PlantSave | null)[];
-  seeds: string[];
-  quests: QuestState;
-  bouquets: { next: number; orders: BouquetOrder[]; done: number };
-  tutorial: string[];
-}
-
-const KEY = "iris-flower-save-v2";
-const KEY3 = "iris-flower-save-v3";
-const OPTIONS_KEY = "iris-flower-options";
-
 type Listener = () => void;
 
 /** Сложность игры (exe: difficult, имена casual / hardcore); выбирается при начале новой игры. */
 export type Difficulty = "casual" | "hardcore";
 
-export interface Options {
-  music: number;
-  sound: number;
-  warnings: boolean;
-  /** Окно с итогами дня после «Закончить День» (в оригинале его нет). */
-  dayStats: boolean;
-  /** Звёздочки у счётчиков панели, когда значение меняется. */
-  sparkles: boolean;
-  /** «Широкий экран»: игра растягивается на всё окно, как в оригинале (картинка при этом искажается); выключено — поля 4:3. */
-  wide: boolean;
-}
-
-export function loadOptions(): Options {
-  const def: Options = { music: 0.5, sound: 0.7, warnings: true, dayStats: false, sparkles: false, wide: false };
-  try {
-    return { ...def, ...(JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}") as Partial<Options>) };
-  } catch {
-    return def;
-  }
-}
-
-export function saveOptions(o: Options) {
-  try {
-    localStorage.setItem(OPTIONS_KEY, JSON.stringify(o));
-  } catch {
-    // без хранилища настройки просто не запоминаются
-  }
+/** Параметры создания игры: хранилище и профиль задаёт прикладной слой (game-context.ts). */
+export interface GameOptions {
+  /** id игрока. */
+  profile: string;
+  /** Хранилище сохранений. */
+  store: SaveStore;
+  /** Seed ГПСЧ (по умолчанию случайный). */
+  seed?: number;
+  /** Часы для штампа сохранения (по умолчанию Date.now). */
+  now?: () => number;
 }
 
 export class Game {
@@ -240,9 +169,18 @@ export class Game {
   private listeners: Listener[] = [];
 
   /** Игрок, чья это игра: сохраняется только в его запись, даже если в меню выбрали другого. */
-  readonly profile = currentProfile()?.id ?? "0";
+  readonly profile: string;
+  /** Куда пишутся сохранения (порт); в браузере — localStorage, в тестах — память. */
+  private readonly store: SaveStore;
+  private readonly now: () => number;
+  /** Детерминированный ГПСЧ игровых механик (волны, заказы, рост, дроп). */
+  readonly rng: Rng;
 
-  constructor(readonly base: Rules) {
+  constructor(readonly base: Rules, opts: GameOptions) {
+    this.store = opts.store;
+    this.profile = opts.profile;
+    this.now = opts.now ?? Date.now;
+    this.rng = new Rng(opts.seed);
     this.gold = base.start.gold;
     this.water = base.start.water;
     this.seeds = [...base.seeds];
@@ -287,7 +225,8 @@ export class Game {
     this.questStates[this.loc] = v;
   }
 
-  private snapshot(plants = this.savedPlants): FarmState {
+  /** Снимок фермы для сохранения (public — нужен save-codec). */
+  farmSnapshot(plants = this.savedPlants): FarmState {
     return {
       water: this.water, barrels: this.barrels, boxes: this.boxes, well: this.well, storage: Object.fromEntries(this.storage),
       boughtRidges: this.boughtRidges, plants, seeds: this.seeds, bouquets: this.bouquets,
@@ -336,7 +275,7 @@ export class Game {
   /** Переход в локацию n: состояние текущей фермы откладывается, подгружается состояние n (или начальное). */
   switchLocation(n: number) {
     if (n === this.loc) return;
-    this.farms[this.loc] = this.snapshot();
+    this.farms[this.loc] = this.farmSnapshot();
     this.loc = n;
     const rules = this.rules;
     this.restore(
@@ -485,6 +424,19 @@ export class Game {
     return k;
   }
 
+  /** Доступные для покупки семена: до метки shop_vegetation на первой ферме — только стартовые растения. */
+  availableSeeds(): string[] {
+    return this.loc === 1 && !this.hasMark("shop_vegetation")
+      ? this.seeds.filter((seed) => this.rules.start.vegetations.includes(seed))
+      : [...this.seeds];
+  }
+
+  /** Денег не хватает ни на одно доступное растение. */
+  cantAffordSeed(): boolean {
+    const prices = this.availableSeeds().map((s) => this.buyPrice(this.rules.vegetations[s]?.price_buy ?? 0));
+    return this.gold < Math.min(...prices);
+  }
+
   /** Купить растение name (семя для посадки на грядку). */
   buySeed(name: string): boolean {
     const def = this.rules.vegetations[name];
@@ -601,347 +553,68 @@ export class Game {
 
   // ---------------------------------------------------------------- заказы на букеты
 
-  /**
-   * Заказы — 4 места (exe 0x433fc0 при открытии экрана букетов заполняет пустые, 0x434050 — место проданного).
-   * Место остаётся пустым (items = []), если букет не собрался: нет нужных цветов на складе.
-   */
+  private bouquetCtx() {
+    return { day: this.day, storage: this.storage, random: () => this.rng.next() };
+  }
+
+  /** Заполнить пустые места заказов (модель — bouquet-model.ts). */
   fillOrders() {
-    const b = this.bouquets;
-    while (b.orders.length < 4) b.orders.push({ items: [], placed: [] });
-    for (let i = 0; i < 4; i++) {
-      if (b.orders[i].items.length) continue;
-      const items = this.nextOrderItems();
-      if (!items) continue;
-      b.orders[i] = { items, placed: items.map(() => null) };
-    }
+    fillOrderBook(this.rules, this.bouquets, this.bouquetCtx());
   }
 
-  /**
-   * Место проданного заказа (exe 0x434050 → 0x434270): новый заказ ставится, только если он собрался; иначе в exe место
-   * не трогают — проданный букет остаётся в нём тем же рецептом, цветы с него снимаются. Пустого конуса не бывает.
-   */
+  /** Место проданного заказа: новый заказ или тот же рецепт с пустыми местами. */
   replaceSold(oi: number) {
-    const b = this.bouquets;
-    const old = b.orders[oi];
-    b.orders[oi] = { items: old.items, placed: old.items.map(() => null) };
-    const items = this.nextOrderItems();
-    if (items) b.orders[oi] = { items, placed: items.map(() => null) };
-  }
-
-  /**
-   * Следующий заказ (exe 0x434270): сначала bouquet_set по порядку; когда он кончился — случайный букет, а если тот не
-   * собрался (или случайных нет) — номер в bouquet_set становится половиной длины списка и заказ берётся оттуда.
-   */
-  private nextOrderItems(): string[] | null {
-    const b = this.bouquets;
-    const fixed = this.rules.bouquets ?? [];
-    if (b.next >= fixed.length) {
-      const items = this.rules.bouquet_random?.entries.length ? this.randomBouquet() : null;
-      if (items) return items;
-      b.next = fixed.length >> 1;
-    }
-    if (!fixed.length) return null;
-    return [...fixed[b.next++]];
-  }
-
-  /**
-   * Случайный букет (exe 0x434580). Кандидаты — цветы products, которые сейчас есть на складе. Запись — последняя с day
-   * не больше текущего дня. Размер: r = rand · (p3 + p4 + p5); r ≤ p3 — 3 цветка, r ≤ p3 + p4 — 4, иначе 5.
-   * Каждый цветок — по весам p_<цветок> среди кандидатов; если кандидатов нет, букет не собирается.
-   */
-  private randomBouquet(): string[] | null {
-    const rs = this.rules.bouquet_random!;
-    const avail = new Set(rs.products.filter((p) => (this.storage.get(p) ?? 0) > 0));
-    let cur: (typeof rs.entries)[number] | undefined;
-    for (const e of rs.entries) {
-      if (e.day > this.day) break;
-      cur = e;
-    }
-    if (!cur) return null;
-    const [p3, p4, p5] = cur.sizes;
-    const r = Math.random() * (p3 + p4 + p5);
-    const size = r <= p3 ? 3 : r <= p3 + p4 ? 4 : 5;
-    const weights = Object.entries(cur.weights).filter(([p]) => avail.has(p));
-    const total = weights.reduce((a, [, w]) => a + w, 0);
-    const out: string[] = [];
-    for (let i = 0; i < size; i++) {
-      let x = Math.random() * total;
-      const hit = weights.find(([, w]) => (x <= w ? true : ((x -= w), false)));
-      if (!hit) return null;
-      out.push(hit[0]);
-    }
-    return out;
+    replaceSoldOrder(this.rules, this.bouquets, oi, this.bouquetCtx());
   }
 
   orderPrice(o: BouquetOrder) {
-    const sum = o.items.reduce((a, p) => a + (this.rules.products[p]?.price ?? 0), 0);
-    // exe 0x4d1d5d: цена букета ещё умножается на price_k его размера (4 цветка — 1.15, 5 — 1.25)
-    const k = this.rules.bouquet_sizes?.[String(o.items.length)]?.price_k ?? 1;
-    return this.sellPrice(sum * this.rules.bouquet_price_k * k);
+    return priceOfOrder(this.rules, o, (base) => this.sellPrice(base));
   }
 
   // ---------------------------------------------------------------- сохранение
 
+  /** Состояние ГПСЧ для кодека сохранений. */
+  rngState(): number {
+    return this.rng.snapshot();
+  }
+
   /**
    * Автосохранение (slot = null — exe поле фермы /slots.dat, пишется само) или ручной слот 1…SAVE_SLOTS
-   * (save_game, exe класс SavedSlots). Список слотов читает Game.slotInfo.
+   * (save_game, exe класс SavedSlots). Список слотов читает game-context.slotInfo.
    */
   serialize(plants: (PlantSave | null)[]): string {
-    const data: SaveV3 = {
-      version: 3, day: this.day, gold: this.gold, exp: this.exp, skills: this.skills,
-      kills: this.kills, gathered: this.gathered, attackSpecific: this.attackSpecific, productSpecific: this.productSpecific,
-      tutorial: this.tutorial, loc: this.loc, farms: { ...this.farms, [this.loc]: this.snapshot(plants) },
-      nextWaves: Object.fromEntries(Object.entries(this.arrivers).map(([location, wave]) => [location, wave.next])),
-      questStates: this.questStates, world: this.world, marks: this.marks, items: this.items, bugItems: this.bugItems,
-      weapons: this.weapons, helper: this.helper, owl: this.owl, medals: this.medals, trophies: this.trophies, difficulty: this.difficulty,
-      savedAt: Date.now(),
-    };
-    return JSON.stringify(data);
+    return encodeSave(this, plants, this.now());
   }
 
   save(plants: (PlantSave | null)[], slot: number | null = null): boolean {
     this.savedPlants = plants;
-    try {
-      const key = slot === null ? saveKey(KEY3, this.profile) : slotKey(KEY3, this.profile, slot);
-      localStorage.setItem(key, this.serialize(plants));
-      return true;
-    } catch {
-      return false;
-    }
+    return writeSaveRaw(this.store, this.profile, slot, this.serialize(plants));
   }
 
-  /** Есть ли сохранение у текущего игрока. */
-  static hasSave() {
-    const id = currentProfile()?.id;
-    if (!id) return false;
-    try {
-      return (localStorage.getItem(saveKey(KEY3, id)) ?? localStorage.getItem(saveKey(KEY, id))) !== null;
-    } catch {
-      return false;
-    }
-  }
-
-  static hasManualSave() {
-    for (let slot = 1; slot <= SAVE_SLOTS; slot++) {
-      if (Game.slotInfo(slot)) return true;
-    }
-    return false;
-  }
-
-  /** Строка слота для списка (save_game/load_game): день, сложность и время записи; null — слот пуст. */
-  static slotInfo(slot: number | null): { day: number; difficulty: Difficulty; at: number } | null {
-    const id = currentProfile()?.id;
-    if (!id) return null;
-    try {
-      const raw = slot === null
-        ? localStorage.getItem(saveKey(KEY3, id)) ?? localStorage.getItem(saveKey(KEY, id))
-        : localStorage.getItem(slotKey(KEY3, id, slot));
-      if (raw === null) return null;
-      const s = JSON.parse(raw) as SaveV3 | Save;
-      if (!Number.isFinite(s.day)) return null;
-      if (s.version === 2 && slot === null) return { day: s.day, difficulty: "casual", at: 0 };
-      if (s.version !== 3) return null;
-      return { day: s.day, difficulty: s.difficulty ?? "casual", at: s.savedAt ?? 0 };
-    } catch {
-      return null;
-    }
-  }
-
-  /** Ошибка чтения оставляет текущую игру и сохранение нетронутыми. */
-  static fromSave(rules: Rules, slot: number | null = null): Game | null {
-    const game = new Game(rules);
-    return game.load(slot) ? game : null;
-  }
-
+  /** Загрузка из автосейва/слота или текста файла; ошибка чтения оставляет текущую игру нетронутой. */
   load(slot: number | null = null, file?: string): boolean {
-    try {
-      const raw3 = file ?? (slot === null ? localStorage.getItem(saveKey(KEY3, this.profile)) : localStorage.getItem(slotKey(KEY3, this.profile, slot)));
-      if (raw3 !== null) {
-        const s = JSON.parse(raw3) as SaveV3;
-        if (s.version !== 3 || !Number.isFinite(s.day) || !Number.isFinite(s.gold)) return false;
-        if (s.loc !== 1 && !Object.hasOwn(this.base.locations, s.loc)) return false;
-        const farm = s.farms[s.loc];
-        if (!Array.isArray(farm?.plants) || !Array.isArray(farm.boughtRidges)) return false;
-        if (file !== undefined && (!Array.isArray(s.tutorial) || !s.skills || !s.world?.towns || !s.world.farms ||
-          !s.questStates || !Number.isFinite(s.exp) || !Array.isArray(farm.seeds) ||
-          !farm.storage || !Array.isArray(farm.bouquets?.orders))) return false;
-        Object.assign(this, {
-          day: s.day, gold: s.gold, exp: s.exp, skills: s.skills, kills: s.kills, gathered: s.gathered,
-          attackSpecific: s.attackSpecific, productSpecific: s.productSpecific, tutorial: s.tutorial,
-          questStates: s.questStates, world: s.world, farms: s.farms, loc: s.loc, marks: s.marks ?? [], items: s.items ?? {}, bugItems: s.bugItems ?? {},
-          weapons: s.weapons ?? [],
-          helper: !!s.helper,
-          owl: !!s.owl, medals: s.medals ?? {}, trophies: s.trophies ?? {}, difficulty: s.difficulty ?? "casual",
-        });
-        this.arrivers = Object.fromEntries(Object.entries(s.nextWaves ?? {})
-          .filter(([, next]) => Number.isInteger(next) && next >= 0)
-          .map(([location, next]) => [location, { next, groups: [], wait: 0 }]));
-        this.migrateLegacy();
-        this.restoreQuestProgress();
-        this.restore(farm);
-        // сохранения до уровней совы: add_owl ставил только флаг owl — сова первой фермы первого уровня
-        if (this.owl && this.loc === 1 && !this.statues.owl) this.statues.owl = 1;
-        this.fillOrders();
-        return true;
-      }
-      if (slot !== null) return false; // в ручных слотах сохранений старого формата нет
-      // сохранение первой версии (одна ферма)
-      const raw = localStorage.getItem(saveKey(KEY, this.profile));
-      const s = raw ? (JSON.parse(raw) as Save) : null;
-      if (s?.version !== 2) return false;
-      Object.assign(this, {
-        day: s.day, gold: s.gold, water: s.water, exp: s.exp, skills: s.skills, kills: s.kills, gathered: s.gathered,
-        attackSpecific: s.attackSpecific, productSpecific: s.productSpecific, barrels: s.barrels, boxes: s.boxes, well: !!s.well,
-        boughtRidges: s.boughtRidges, savedPlants: s.plants, seeds: s.seeds, bouquets: s.bouquets, tutorial: s.tutorial,
-        loc: 1, questStates: { 1: s.quests }, marks: [], items: {}, bugItems: {}, helper: false,
-      });
-      this.migrateLegacy();
-      this.restoreQuestProgress();
-      this.storage = new Map(Object.entries(s.storage));
-      this.fillOrders();
-      return true;
-    } catch {
-      return false;
-    }
+    const raw = file ?? readSaveRaw(this.store, this.profile, slot);
+    if (raw === null) return false;
+    const decoded = decodeSave(raw, this.base, file !== undefined);
+    if (!decoded) return false;
+    this.applyDecoded(decoded);
+    return true;
   }
 
-  /**
-   * Переносит поля старых сохранений в общие поля Game и чистит легаси-мусор (одно место для всех версий):
-   * метки/предметы/Робин хранились в состоянии каждой локации, семена могли лежать списком «a; b»,
-   * уровень совы — в owlLevel, первый ящик на 3-й ферме — 0, remove_items с «;» оставлял мусорный ключ.
-   */
-  private migrateLegacy() {
-    let oldHelper = false;
-    for (const q of Object.values(this.questStates)) {
-      for (const m of q.marks ?? []) if (!this.marks.includes(m)) this.marks.push(m);
-      for (const [k, v] of Object.entries(q.items ?? {})) this.items[k] = Math.max(this.items[k] ?? 0, v);
-      for (const [k, v] of Object.entries(q.bugItems ?? {})) this.bugItems[k] = Math.max(this.bugItems[k] ?? 0, v);
-      if (q.helper) oldHelper = true;
-      delete q.marks;
-      delete q.items;
-      delete q.bugItems;
-      delete q.helper;
-      delete q.unlocks;
-    }
-    if (oldHelper) this.helper = true;
-    for (const k of Object.keys(this.items)) if (k.includes(";")) delete this.items[k];
-    const normalizeSeeds = (list: string[] | undefined) => [...new Set((list ?? []).flatMap((s) => s.split(";").map((x) => x.trim())).filter(Boolean))]
-      .filter((s) => this.base.vegetations[s]);
-    this.seeds = normalizeSeeds(this.seeds);
-    for (const f of Object.values(this.farms)) {
-      if (!f) continue;
-      if (Array.isArray(f.seeds)) f.seeds = normalizeSeeds(f.seeds);
-      f.barrels = Math.max(1, f.barrels ?? 1);
-      f.boxes = Math.max(1, f.boxes ?? 1);
-      if (f.owlLevel && !f.statues?.owl) f.statues = { ...(f.statues ?? {}), owl: f.owlLevel };
-      delete f.owlLevel;
-    }
-    if (this.boxes < 1) this.boxes = 1;
-  }
-
-  /** Блоки действий квеста подряд: прямые действия частей и действия ответов (в порядке обхода XML). */
-  private questActionBlocks(q: Quest): Action[][] {
-    const blocks: Action[][] = [];
-    const walk = (nodes: DialogNode[]) => {
-      for (const node of nodes) {
-        for (const ans of node.answers ?? []) {
-          blocks.push(ans.actions);
-          walk(ans.dialog);
-        }
-      }
-    };
-    for (const sq of Object.values(q.sub_quests)) {
-      blocks.push(sq.actions);
-      walk(sq.dialog);
-    }
-    return blocks;
-  }
-
-  /**
-   * Чинит старые сохранения по самим правилам квестов вместо захардкоженных ID:
-   * 1) если квест уже принят (в enabled есть часть, которую включает блок с add_quest/add_task), восстанавливает
-   *    запись журнала, недостающие задачи и их count, а также потерянный set_pests_key из этого блока;
-   * 2) досчитывает лимиты падения bugItems по всем задачам журнала: сколько ещё нужно по заданию, столько и может
-   *    выпасть (иначе при потерянном лимите предметы из вредителей перестают падать).
-   */
-  private restoreQuestProgress() {
-    for (const [locKey, state] of Object.entries(this.questStates)) {
-      if (!state?.enabled) continue;
-      const n = Number(locKey);
-      if (!Number.isFinite(n)) continue;
-      if (n !== 1 && !this.base.locations[String(n)]) continue;
-      const locName = `location_${n}`;
-      const quests = n === 1 ? this.base.quests : this.base.locations[String(n)].quests;
-      for (const [questName, quest] of Object.entries(quests)) {
-        const enabled = state.enabled[questName] ?? [];
-        if (!enabled.length) continue;
-        let setup: Action[] | null = null;
-        for (const block of this.questActionBlocks(quest)) {
-          const enables = block.some((a) =>
-            (a.type === "enable_sub_quest" || a.type === "next_sub_quest" || a.type === "open_next_sub_quest") &&
-            enabled.includes(a.name));
-          if (!enables) continue;
-          const journalActs = block.some((a) =>
-            (a.type === "add_quest" || a.type === "add_task" || a.type === "add_task_count") &&
-            a.quest_name === questName && (a.location || locName) === locName);
-          if (journalActs) setup = block;
-        }
-        if (!setup) continue;
-        for (const a of setup) {
-          if (a.type === "set_pests_key" && !state.pestsKey && a.key) state.pestsKey = a.key;
-        }
-        const addQuest = setup.find((a) => a.type === "add_quest" && a.quest_name === questName && (a.location || locName) === locName);
-        const tasks = setup.filter((a): a is Extract<Action, { type: "add_task" | "add_task_count" }> =>
-          (a.type === "add_task" || a.type === "add_task_count") && a.quest_name === questName && (a.location || locName) === locName);
-        if (!addQuest || addQuest.type !== "add_quest") continue;
-        state.journal ??= {};
-        let entry = state.journal[`${locName}/${questName}`];
-        if (!entry) {
-          entry = { person: addQuest.person, location: locName, quest: questName, tasks: [] };
-          state.journal[`${locName}/${questName}`] = entry;
-        } else if (!Array.isArray(entry.tasks)) {
-          entry.tasks = [];
-        }
-        for (const a of tasks) {
-          const count = a.type === "add_task_count" ? Number(a.count) : undefined;
-          const task = entry.tasks.find((t) => t.item === a.item);
-          if (task) {
-            if (count === undefined) delete task.count;
-            else task.count = count;
-          } else {
-            entry.tasks.push(count === undefined ? { item: a.item } : { item: a.item, count });
-          }
-        }
-      }
-    }
-    // предметы, которые падают из вредителей (bugs[*].items)
-    const drops = new Set<string>();
-    for (const bug of Object.values(this.base.bugs)) {
-      for (const it of String(bug.items ?? "").split(";")) {
-        const name = it.trim();
-        if (name) drops.add(name);
-      }
-    }
-    for (const state of Object.values(this.questStates)) {
-      for (const entry of Object.values(state?.journal ?? {})) {
-        for (const task of entry?.tasks ?? []) {
-          if (!drops.has(task.item)) continue;
-          const need = Math.max(0, (task.count ?? 1) - (this.items[task.item] ?? 0));
-          this.bugItems[task.item] = Math.max(this.bugItems[task.item] ?? 0, need);
-        }
-      }
-    }
-  }
-
-  /** Новая игра текущего игрока: его сохранение стирается. */
-  static clearSave() {
-    const id = currentProfile()?.id;
-    if (!id) return;
-    try {
-      localStorage.removeItem(saveKey(KEY, id));
-      localStorage.removeItem(saveKey(KEY3, id));
-    } catch {
-      // нечего удалять
-    }
+  private applyDecoded(d: DecodedSave): void {
+    Object.assign(this, {
+      day: d.day, gold: d.gold, exp: d.exp, skills: d.skills, kills: d.kills, gathered: d.gathered,
+      attackSpecific: d.attackSpecific, productSpecific: d.productSpecific, tutorial: d.tutorial,
+      questStates: d.questStates, world: d.world, farms: d.farms, loc: d.loc, marks: d.marks,
+      items: d.items, bugItems: d.bugItems, weapons: d.weapons, helper: d.helper, owl: d.legacyOwl,
+      medals: d.medals, trophies: d.trophies, difficulty: d.difficulty,
+    });
+    const nextWaves: [number, number][] = Object.entries(d.nextWaves)
+      .map(([location, next]): [number, number] => [Number(location), next])
+      .filter(([, next]) => Number.isInteger(next) && next >= 0);
+    this.arrivers = Object.fromEntries(nextWaves.map(([location, next]) => [location, { next, groups: [], wait: 0 }]));
+    this.rng.restore(d.rngState);
+    this.restore(d.farm);
+    this.fillOrders();
   }
 }

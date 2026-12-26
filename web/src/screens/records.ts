@@ -3,46 +3,10 @@ import { Container } from "pixi.js";
 import type { Difficulty } from "../state";
 import { rgb } from "../popfont";
 import type { Rules } from "../rules";
+import { loadScores, type Score, scoreDifficulty } from "../scores";
 import { COLOR, image, loadImages, pop, textButton, unloadImages } from "../ui";
 
-export interface Score {
-  name: string;
-  days: number;
-  money: number;
-  /** Текущая игра — помечается значком «В Игре». */
-  current?: boolean;
-  /** Сложность игры: таблицы рекордов раздельные (highscores_difficult); без значения — легкая. */
-  difficulty?: Difficulty;
-}
-
-const scoreDifficulty = (s: Score): Difficulty => s.difficulty ?? "casual";
-
-const SCORES_KEY = "iris-flower-scores";
-
-export function loadScores(rules: Rules): Score[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(SCORES_KEY) ?? "null") as Score[] | null;
-    if (raw) return raw;
-  } catch {
-    // без хранилища показываем стандартную таблицу
-  }
-  return rules.default_scores.map((s) => ({ ...s }));
-}
-
-/** Записывает результат игры в таблицу (одна запись на игру); возвращает таблицу. */
-export function recordScore(rules: Rules, name: string, days: number, money: number, finished: boolean, difficulty: Difficulty = "casual"): Score[] {
-  // «В Игре» — только у текущей игры своей сложности; остальные таблицы не трогаем
-  const rest = loadScores(rules).filter((s) => !(s.current && scoreDifficulty(s) === difficulty));
-  rest.push({ name, days, money, current: !finished, difficulty });
-  const sort = (a: Score, b: Score) => b.money - a.money || b.days - a.days;
-  const top = (["casual", "hardcore"] as Difficulty[]).flatMap((d) => rest.filter((s) => scoreDifficulty(s) === d).sort(sort).slice(0, 10));
-  try {
-    localStorage.setItem(SCORES_KEY, JSON.stringify(top));
-  } catch {
-    // нечего сохранять
-  }
-  return top;
-}
+export { loadScores, recordScore, type Score } from "../scores";
 
 export async function highscoresScreen(parent: Container, rules: Rules, onClose: () => void) {
   await loadImages(["highscores_bg"]);

@@ -1,6 +1,9 @@
-// Грядка и растение на ней. Числа — из правил оригинала; допущения помечены.
+// Грядка и растение на ней: отрисовка и ввод, а правила роста/жажды/плодов — в модели plant.ts без Pixi.
+// Числа — из правил оригинала; допущения помечены.
 import { Container, Rectangle, Sprite, Texture } from "pixi.js";
+import { context2d } from "./canvas";
 import { IconRow } from "./effects";
+import { CACTUS_WATER, PlantSim, type PlantEnv, type PlantHooks } from "./plant";
 import type { Place, Rules, Vegetation } from "./rules";
 import type { Game, PlantSave } from "./state";
 import { image, tex } from "./ui";
@@ -18,7 +21,7 @@ function silhouette(name: string) {
     const cv = document.createElement("canvas");
     cv.width = src.width;
     cv.height = src.height;
-    const g = cv.getContext("2d")!;
+    const g = context2d(cv);
     g.drawImage(src.source.resource as CanvasImageSource, 0, 0);
     g.globalCompositeOperation = "source-in";
     g.fillStyle = "#ff0000";
@@ -28,7 +31,6 @@ function silhouette(name: string) {
   }
   return t;
 }
-
 
 const alphaMasks = new Map<string, { w: number; h: number; a: Uint8Array }>();
 
@@ -43,7 +45,7 @@ function alphaHit(name: string, pad = 3) {
     const cv = document.createElement("canvas");
     cv.width = src.width;
     cv.height = src.height;
-    const g = cv.getContext("2d", { willReadFrequently: true })!;
+    const g = context2d(cv, { willReadFrequently: true });
     g.drawImage(src.source.resource as CanvasImageSource, 0, 0);
     const d = g.getImageData(0, 0, cv.width, cv.height).data;
     const a = new Uint8Array(cv.width * cv.height);
@@ -64,19 +66,6 @@ function alphaHit(name: string, pad = 3) {
     },
   };
 }
-
-interface Plant extends PlantSave {
-  def: Vegetation;
-  view: Sprite;
-  /** Красный силуэт поверх растения (засыхание). */
-  dry: Sprite;
-  views: (Sprite | null)[];
-  /** Сколько секунд плод в узле уже созрел (для бонуса «Быстрый Сбор»). */
-  ripeFor: number[];
-}
-
-/** Сколько литров даёт капля воды кактуса (по памяти игрока — 3; в exe одно применение бонуса кладёт 1 единицу воды). */
-export const CACTUS_WATER = 3;
 
 export interface RidgeEvents {
   /** Нажатие по лунке или растению (ферма решает, что делать). */
@@ -106,12 +95,20 @@ export interface RidgeEvents {
 export const family = (name: string) => name.replace(/^p_/, "").replace(/_\d+$/, "");
 
 export class RidgeView extends Container {
-  plant: Plant | null = null;
+  private sim: PlantSim | null = null;
+  /** Модель растения (без Pixi); null — грядка пуста. */
+  get plant(): PlantSim | null {
+    return this.sim;
+  }
+
   readonly ground: Sprite;
   private readonly plantLayer = new Container();
   private readonly fx = new Container();
   private readonly drops = new IconRow("drop", 10);
   private readonly lives = new IconRow("flower", 3, 0, 1);
+  private plantView: Sprite | null = null;
+  private dry: Sprite | null = null;
+  private productViews: (Sprite | null)[] = [];
   /** Точка опоры растения — центр лунки (в её координатах). */
   readonly anchorPoint: [number, number];
 
@@ -161,13 +158,13 @@ export class RidgeView extends Container {
   }
 
   private updateCursors() {
-    const planted = !!this.plant;
+    const planted = !!this.sim;
     // бочка днём — только над растением, которому нужен полив
     const pour = this.day && this.thirsty;
     this.ground.cursor = pour ? "pour" : this.day || planted ? "default" : "buy";
-    if (this.plant) {
-      this.plant.view.cursor = pour ? "pour" : "default";
-      if (this.isRoot(this.plant.def)) this.plant.view.eventMode = pour ? "static" : "none";
+    if (this.sim && this.plantView) {
+      this.plantView.cursor = pour ? "pour" : "default";
+      if (this.isRoot(this.sim.def)) this.plantView.eventMode = pour ? "static" : "none";
     }
   }
 
@@ -175,16 +172,67 @@ export class RidgeView extends Container {
     return this.place.plain && def.nodes.length === 0;
   }
 
-  /** Запас жизни: life из XML и умение «фермерство» (vegetation_life). */
-  get maxLife() {
-    return (this.plant?.def.life ?? 1) * (1 + this.game.bonus("farm", "vegetation_life"));
+  // ---------------------------------------------------------------- растение
+
+  /** Множители и ГПСЧ для модели растения из текущих правил, погоды и умений. */
+  private plantEnv(): PlantEnv {
+    const g = this.game;
+    const r = this.rules;
+    return {
+      lifeMul: 1 + g.bonus("farm", "vegetation_life"),
+      hungerK: (r.weather[g.weather]?.hungry ?? 1) * (1 + g.bonus("farm", "hungry")),
+      produceK: (name) => (r.weather[g.weather]?.product ?? 1) * (1 - g.bonus("farm", "new_product")) * (1 - g.productSpecificBonus(family(name))),
+      random: () => g.rng.next(),
+    };
   }
 
-  // ---------------------------------------------------------------- растение
+  private hooks(): PlantHooks {
+    return {
+      windowMissed: (kind) => this.events.windowMissed(kind),
+      spareDry: () => this.events.spareDry(this),
+      hungry: () => {
+        this.events.hungry(this);
+        this.updateCursors();
+      },
+      grew: () => {
+        this.renderPlant();
+        this.events.grew(this);
+      },
+      appeared: (node, product) => {
+        this.showProduct(node, product);
+        const [x, y] = this.productPoint(node);
+        this.events.appeared(this, x, y);
+      },
+      died: (reason) => {
+        this.eatenFor = 0;
+        if (this.sim?.alive) this.renderPlant();
+        else {
+          this.sim = null;
+          this.clearPlantVisuals();
+          this.updateCursors();
+          this.drops.set(0);
+          this.lives.set(0);
+        }
+        this.events.died(this, reason);
+      },
+    };
+  }
 
   setPlant(name: string, save?: PlantSave) {
     this.clearPlant();
     const def = this.rules.vegetations[name];
+    if (!def) return;
+    this.sim = new PlantSim(name, this.rules, this.plantEnv(), save, this.hooks());
+    this.renderPlant();
+  }
+
+  /** Пересобирает спрайты растения и его плодов по текущей модели (вход, смена стадии, возврат после укуса). */
+  private renderPlant() {
+    const sim = this.sim;
+    if (!sim) return;
+    this.clearPlantVisuals();
+    const name = sim.name;
+    const def = sim.def;
     const root = this.isRoot(def);
     const view = image(name);
     // image_offset из XML — сдвиг картинки растения от точки опоры
@@ -205,130 +253,77 @@ export class RidgeView extends Container {
     const dry = new Sprite(silhouette(name));
     dry.eventMode = "none";
     dry.alpha = 0;
-    view.addChild(dry);
-    const thirstTotal = this.nextThirst(def);
-    const produceTotal = this.nextProduce(def, name);
-    this.plant = {
-      name, def, view, dry, thirstLost: 0, damage: 0,
-      thirstIn: thirstTotal, thirstTotal,
-      produceIn: produceTotal, produceTotal,
-      harvested: 0,
-      products: def.nodes.map(() => null),
-      ...(save ?? {}),
-      views: def.nodes.map(() => null),
-      ripeFor: def.nodes.map(() => Infinity), // плоды из сохранения считаются давно созревшими
-    };
-    this.plant.products.forEach((p, i) => p && this.showProduct(i, p));
-    this.updateCursors();
+    // силуэт — отдельный спрайт поверх растения (Sprite в Pixi v8 не контейнер для addChild)
+    dry.position.copyFrom(view.position);
+    this.plantLayer.addChild(dry);
+    this.plantView = view;
+    this.dry = dry;
+    this.productViews = sim.products.map(() => null);
+    this.productViews.forEach((_, i) => {
+      const product = sim.products[i];
+      if (product) this.showProduct(i, product);
+    });
     this.updateRows();
+    this.updateCursors();
   }
 
-  /**
-   * Сколько секунд растение проживёт без полива (Vegetation::update, 0x44e520): целые границы
-   * round(hunger_min·Kw·Kh) … round(hunger_max·Kw·Kh), внутри — равномерно; Kw — погода hungry, Kh = 1 + умение «фермерство».
-   * Пить оно «хочет», когда осталось меньше половины.
-   */
-  private nextThirst(def: Vegetation) {
-    const k = (this.rules.weather[this.game.weather]?.hungry ?? 1) * (1 + this.game.bonus("farm", "hungry"));
-    const lo = Math.round(def.hunger_min * k);
-    const hi = Math.round(def.hunger_max * k);
-    return lo + Math.random() * (hi - lo);
-  }
-
-  /**
-   * Задержка до нового плода (0x44e350): целые границы round(min_product_delay·K) … round(max_product_delay·K),
-   * K = погода product · (1 − new_product) · (1 − new_product_specific_<семейство>) — эти два умения в exe вычитаются.
-   */
-  private nextProduce(def: Vegetation, name: string) {
-    const k = (this.rules.weather[this.game.weather]?.product ?? 1)
-      * (1 - this.game.bonus("farm", "new_product")) * (1 - this.game.productSpecificBonus(family(name)));
-    const lo = Math.round(def.min_product_delay * k);
-    const hi = Math.round(def.max_product_delay * k);
-    return lo + Math.random() * (hi - lo);
+  /** Уничтожает спрайты растения и плодов (модель не трогает). */
+  private clearPlantVisuals() {
+    for (const s of this.productViews) s?.destroy();
+    this.productViews = [];
+    this.plantView?.destroy();
+    this.dry?.destroy();
+    this.plantView = null;
+    this.dry = null;
   }
 
   clearPlant() {
     this.eatenFor = 0;
-    if (!this.plant) return;
-    for (const s of this.plant.views) s?.destroy();
-    this.plant.view.destroy();
-    this.plant = null;
+    if (!this.sim) return;
+    this.sim = null;
+    this.clearPlantVisuals();
     this.updateCursors();
     this.drops.set(0);
     this.lives.set(0);
   }
 
   savePlant(): PlantSave | null {
-    const p = this.plant;
-    if (!p) return null;
-    const { name, thirstLost, damage, thirstIn, thirstTotal, produceIn, produceTotal, harvested, products, pours } = p;
-    return { name, thirstLost, damage, thirstIn, thirstTotal, produceIn, produceTotal, harvested, pours, products: [...products] };
+    return this.sim?.save() ?? null;
   }
 
-  /** Начало и конец дня: время жизни без воды выбирается заново (с погодой нового дня), как после полива; растение снова обычного цвета. */
+  /** Начало и конец дня: время жизни без воды выбирается заново (с погодой нового дня); растение снова обычного цвета. */
   resetThirst() {
-    const p = this.plant;
-    if (!p) return;
-    p.thirstTotal = this.nextThirst(p.def);
-    p.thirstIn = p.thirstTotal;
+    if (!this.sim) return;
+    this.sim.resetThirst();
     this.updateRows();
     this.updateCursors();
   }
 
   /** Конец дня: несобранные плоды пропадают, таймер появления следующего заводится заново. */
   clearProducts() {
-    const p = this.plant;
-    if (!p) return;
-    p.views.forEach((v, i) => {
-      v?.destroy();
-      p.views[i] = null;
-      p.products[i] = null;
-      p.ripeFor[i] = Infinity;
-    });
-    p.produceTotal = this.nextProduce(p.def, p.name);
-    p.produceIn = p.produceTotal;
+    if (!this.sim) return;
+    for (const v of this.productViews) v?.destroy();
+    this.productViews = this.sim.products.map(() => null);
+    this.sim.clearProducts();
   }
 
   /** Полив днём: true, если растение хотело пить. */
   water(): boolean {
-    const p = this.plant;
-    if (!p || !this.thirsty) return false;
-    p.thirstTotal = this.nextThirst(p.def);
-    p.thirstIn = p.thirstTotal;
+    const sim = this.sim;
+    if (!sim?.thirsty) return false;
+    const ok = sim.water();
     this.updateRows();
     this.updateCursors();
-    // рост (0x44eec0): каждый полив жаждущего растения уменьшает счётчик (в начале равен upgrade из XML); на нуле растение сменяется следующей
-    // стадией (upgrade_to_vegetation, звук vegetation_upgrade). Сбор плодов на рост не влияет, умение grow_up в exe не читается.
-    p.pours = (p.pours ?? 0) + 1;
-    const next = p.def.upgrade_to_vegetation;
-    if (next && p.def.upgrade > 0 && p.pours >= p.def.upgrade && this.rules.vegetations[next]) {
-      const keep = { thirstIn: p.thirstIn, thirstTotal: p.thirstTotal, thirstLost: p.thirstLost, harvested: p.harvested };
-      // несобранные плоды переходят на новую стадию (на тех же узлах, где они есть), а не пропадают при смене картинки
-      const ripe = p.products.map((n, i) => ({ n, f: p.ripeFor[i] }));
-      this.setPlant(next);
-      Object.assign(this.plant!, keep);
-      const np = this.plant!;
-      ripe.forEach(({ n, f }, i) => {
-        if (!n || i >= np.products.length) return;
-        np.products[i] = n;
-        np.ripeFor[i] = f;
-        this.showProduct(i, n);
-      });
-      this.events.grew(this);
-    }
-    return true;
+    return ok;
   }
 
   /** Состояние жажды для бонусов полива: сколько секунд растение хочет пить и сколько секунд жизни у него осталось. */
   thirstInfo() {
-    const p = this.plant;
-    if (!p || !this.thirsty) return { seconds: 0, left: Infinity };
-    // seconds — сколько уже хочет пить; left — сколько осталось жить (в exe «Экономный Полив» сравнивает именно его с 3,0)
-    return { seconds: p.thirstTotal / 2 - p.thirstIn, left: p.thirstIn };
+    return this.sim ? this.sim.thirstInfo() : { seconds: 0, left: Infinity };
   }
 
   get thirsty() {
-    return !!this.plant && this.plant.thirstIn < this.plant.thirstTotal / 2;
+    return !!this.sim && this.sim.thirsty;
   }
 
   /** Точка опоры растения в координатах фермы. */
@@ -336,39 +331,38 @@ export class RidgeView extends Container {
     return [this.x + this.anchorPoint[0], this.y + this.anchorPoint[1]];
   }
 
+  /** Центр картинки растения в координатах фермы (подсказка о первом засыхании). */
+  plantCenter(): [number, number] {
+    const v = this.plantView;
+    if (!v) return this.base();
+    return [this.x + v.x + v.width / 2, this.y + v.y + v.height / 2];
+  }
+
   /** Сколько ещё показывать здоровье: цветочки видны, пока вредитель ест растение, и пропадают, когда он перестал. */
   private eatenFor = 0;
 
   /** Укус вредителя: attack из XML снимает жизнь растения. true — растение съедено. */
   bite(n: number): boolean {
-    const p = this.plant;
-    if (!p) return false;
-    p.damage += n;
+    const sim = this.sim;
+    if (!sim) return false;
     this.eatenFor = 0.3;
-    if (p.damage >= this.maxLife) return this.die("eaten");
-    this.updateRows();
-    return false;
-  }
-
-  private die(reason: "thirst" | "eaten") {
-    const previous = this.plant?.def.degrade_to_vegetation;
-    if (previous && this.rules.vegetations[previous]) this.setPlant(previous);
-    else this.clearPlant();
-    this.events.died(this, reason);
-    return true;
+    const dead = sim.bite(n);
+    if (!dead) this.updateRows();
+    return dead;
   }
 
   /** Номер узла с созревшим плодом или -1. */
   readyProduct() {
-    return this.plant ? this.plant.products.findIndex((s) => s !== null) : -1;
+    return this.sim?.readyProduct() ?? -1;
   }
 
   collect(i: number, byPlayer = true) {
-    const p = this.plant;
-    const name = p?.products[i];
-    if (!p || !name) return;
+    const sim = this.sim;
+    const name = sim?.products[i];
+    const view = this.plantView;
+    if (!sim || !view || !name) return;
     const g = this.game;
-    const ripeFor = p.ripeFor[i];
+    const ripeFor = sim.ripeFor[i];
     // вода кактуса (bonuses="add_water") — отдельный узел, независимый от плодов: вместо плода в ящик в бочку уходит вода, место в ящиках не нужно
     const water = this.rules.products[name]?.bonuses === "add_water";
     if (water) g.water = Math.min(g.waterMax, g.water + CACTUS_WATER);
@@ -376,44 +370,31 @@ export class RidgeView extends Container {
       const at = { x: this.x + this.anchorPoint[0], y: this.y - 20 };
       return this.events.say(this.rules.texts.events.no_room ?? "Хранилище заполнено", at.x, at.y);
     } else g.storage.set(name, (g.storage.get(name) ?? 0) + 1);
-    const at = { x: this.x + p.view.x + p.def.nodes[i][0], y: this.y + p.view.y + p.def.nodes[i][1] - 20 };
-    p.views[i]?.destroy();
-    p.views[i] = null;
-    p.products[i] = null;
-    p.harvested += 1;
+    const at = { x: this.x + view.x + sim.def.nodes[i][0], y: this.y + view.y + sim.def.nodes[i][1] - 20 };
+    this.productViews[i]?.destroy();
+    this.productViews[i] = null;
+    sim.takeProduct(i);
     g.changed();
     this.events.harvested(this, name, at.x, at.y, ripeFor, byPlayer);
   }
 
-  private spawnProduct() {
-    const p = this.plant!;
-    // узел выбирается случайно среди свободных (exe 0x42eed0, равномерно): иначе узел с водой кактуса, последний в списке, почти никогда не доставался бы
-    const frees = p.products.flatMap((s, i) => (s === null ? [i] : []));
-    if (!frees.length) return false;
-    const free = frees[Math.floor(Math.random() * frees.length)];
-    // плод выбирается по вероятностям probability из XML: из списка узла, если у узла он свой (капля воды кактуса), иначе из общего списка растения
-    const list = p.def.node_products?.[free];
-    const names = list ? list.map((x) => x.product) : p.def.products;
-    const probs = list ? list.map((x) => x.probability) : p.def.probabilities;
-    const total = probs.reduce((a, b) => a + b, 0);
-    let r = Math.random() * total;
-    let k = 0;
-    while (k < names.length - 1 && (r -= probs[k]) > 0) k++;
-    p.products[free] = names[k];
-    p.ripeFor[free] = 0;
-    this.showProduct(free, names[k]);
-    const at = { x: this.x + p.view.x + p.def.nodes[free][0], y: this.y + p.view.y + p.def.nodes[free][1] };
-    this.events.appeared(this, at.x, at.y);
-    return true;
+  /** Точка узла с плодом в координатах фермы. */
+  private productPoint(node: number): [number, number] {
+    const sim = this.sim;
+    const view = this.plantView;
+    if (!sim || !view) return this.base();
+    return [this.x + view.x + sim.def.nodes[node][0], this.y + view.y + sim.def.nodes[node][1]];
   }
 
   private showProduct(i: number, name: string) {
-    const p = this.plant!;
+    const sim = this.sim;
+    const view = this.plantView;
+    if (!sim || !view) return;
     const s = image(name);
-    const [nx, ny] = p.def.nodes[i];
+    const [nx, ny] = sim.def.nodes[i];
     const [ox, oy] = this.rules.products[name]?.offset ?? [0, 0];
     // узел — от левого верхнего угла картинки растения, offset продукта — от узла
-    s.position.set(p.view.x + nx + ox, p.view.y + ny + oy);
+    s.position.set(view.x + nx + ox, view.y + ny + oy);
     s.eventMode = "static";
     s.hitArea = alphaHit(name, 4);
     s.cursor = "gather_product";
@@ -423,47 +404,16 @@ export class RidgeView extends Container {
       this.collect(i);
     });
     this.fx.addChildAt(s, 0);
-    p.views[i] = s;
+    this.productViews[i] = s;
   }
 
   // ---------------------------------------------------------------- такт (только днём)
 
   update(dt: number) {
-    const p = this.plant;
-    if (!p) return;
-    p.products.forEach((s, i) => {
-      if (!s) return;
-      const was = p.ripeFor[i];
-      p.ripeFor[i] += dt;
-      if (was < 1 && p.ripeFor[i] >= 1) this.events.windowMissed("gather");
-    });
+    if (!this.sim) return;
+    this.sim.update(dt);
     this.eatenFor = Math.max(0, this.eatenFor - dt);
-    // таймер жизни без воды идёт всегда; плоды растут независимо от жажды (0x44e520)
-    const wasThirsty = this.thirsty;
-    const wasWaiting = this.thirsty ? p.thirstTotal / 2 - p.thirstIn : 0;
-    p.thirstIn -= dt;
-    if (wasThirsty && wasWaiting < 1 && p.thirstTotal / 2 - p.thirstIn >= 1) this.events.windowMissed("pour");
-    if (!wasThirsty && this.thirsty) {
-      this.events.hungry(this);
-      this.updateCursors();
-    }
-    if (p.thirstIn <= 0) {
-      if (this.events.spareDry(this)) {
-        p.thirstTotal = this.nextThirst(p.def);
-        p.thirstIn = p.thirstTotal;
-        this.updateRows();
-        return;
-      }
-      this.die("thirst");
-      return;
-    }
-    if (p.products.includes(null)) {
-      p.produceIn -= dt;
-      if (p.produceIn <= 0 && this.spawnProduct()) {
-        p.produceTotal = this.nextProduce(p.def, p.name);
-        p.produceIn = p.produceTotal;
-      }
-    }
+    if (!this.sim) return;
     this.updateRows();
   }
 
@@ -473,14 +423,14 @@ export class RidgeView extends Container {
    * Цветочки — остаток жизни при укусах.
    */
   private updateRows() {
-    const p = this.plant;
-    if (!p) return;
-    const max = this.maxLife;
-    if (this.thirsty) this.drops.setValue(p.thirstIn, p.thirstTotal / 10);
+    const sim = this.sim;
+    if (!sim || !this.dry) return;
+    const max = sim.maxLife;
+    if (sim.thirsty) this.drops.setValue(sim.thirstIn, sim.thirstTotal / 10);
     else this.drops.set(0);
-    p.dry.alpha = Math.max(0, Math.min(1, 3 * (0.25 - p.thirstIn / p.thirstTotal)));
+    this.dry.alpha = Math.max(0, Math.min(1, 3 * (0.25 - sim.thirstIn / sim.thirstTotal)));
     // цветочки жизни — тот же ряд, что у капель (exe 0x425860): один цветочек = жизнь / max, а если жизни не больше max — ровно 1; последний уменьшается на долю остатка
-    if (this.eatenFor > 0 && p.damage > 0) this.lives.setValue(Math.max(0, max - p.damage), max > this.lives.max ? max / this.lives.max : 1);
+    if (this.eatenFor > 0 && sim.damage > 0) this.lives.setValue(Math.max(0, max - sim.damage), max > this.lives.max ? max / this.lives.max : 1);
     else this.lives.set(0);
   }
 

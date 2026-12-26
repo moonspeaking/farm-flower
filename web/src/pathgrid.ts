@@ -1,6 +1,8 @@
 // Сетка проходимости вредителей — по exe: конструктор сетки 0x446c50 (800×600, ячейка 25×15), занятие прямоугольника 0x444fa0,
 // проходимость 0x445230, волна Ли 0x43b000 (соседи в порядке из 0x43ace0, возврат по тому же порядку).
 
+import { defaultRandom, type Random, randomInt } from "./rng";
+
 export const CELL_W = 25;
 export const CELL_H = 15;
 const COLS = Math.floor(800 / CELL_W) + 1;
@@ -118,10 +120,10 @@ export function pathToPlant(grid: PathGrid, from: Cell, p: [number, number], siz
 }
 
 /** Случайная проходимая клетка для блуждания без цели (0x4b23d0): x от 8, до 20 попыток. */
-export function wanderPath(grid: PathGrid, from: Cell): Cell[] | null {
+export function wanderPath(grid: PathGrid, from: Cell, random: Random = defaultRandom): Cell[] | null {
   for (let i = 0; i < 20; i++) {
-    const x = 8 + Math.floor(Math.random() * (COLS - 8));
-    const y = Math.floor(Math.random() * ROWS);
+    const x = 8 + randomInt(COLS - 8, random);
+    const y = randomInt(ROWS, random);
     if (!grid.walkable(x, y)) continue;
     const path = grid.path(from, [x, y]);
     if (path) return path;
@@ -136,6 +138,12 @@ export function cellNear(grid: PathGrid, [cx, cy]: Cell, maxR = 3): Cell | null 
     for (const c of ring) if (grid.walkable(c[0], c[1])) return c;
   }
   return null;
+}
+
+/** Занятые существом клетки: вокруг следующей путевой точки, а без пути — вокруг текущей клетки (0x4b2290 / 0x4545c0). */
+export function footprintOf(x: number, y: number, path: readonly Cell[], radius: number): [number, number, number] {
+  const cell: Cell = path.length ? path[0] : [Math.floor(x / CELL_W), Math.floor(y / CELL_H)];
+  return [cell[0], cell[1], radius];
 }
 
 /** Клетка, с которой начинается путь: клетка под точкой (x, y), а если она занята (грядкой) — ближайшая свободная. */

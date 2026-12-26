@@ -5,6 +5,7 @@ import type { QuestEngine } from "./quests";
 import type { Rules } from "./rules";
 import type { Game } from "./state";
 import { Talk } from "./talk";
+import { layoutPeople } from "./town-layout";
 import { Reminder, type Tutorial } from "./tutorial";
 import { QuestScreen } from "./questscreen";
 import { COLOR, hasImage, image, pop, roundButton, textButton, toast, H, W } from "./ui";
@@ -96,7 +97,7 @@ export class Town extends Container {
   private showName(holder: string, gx: number, gy: number) {
     const name = this.rules.texts.characters[holder] ?? "";
     if (!name || !this.people[holder][0].visible) return;
-    if (this.nameTip.name !== holder) {
+    if (this.nameTip.label !== holder) {
       this.nameTip.removeChildren().forEach((c) => c.destroy());
       const text = pop(name, "Dialog", COLOR.white, { align: "center" }); // show_farm_tt: шрифт Dialog
       text.anchor.set(0.5, 0.5);
@@ -105,7 +106,7 @@ export class Town extends Container {
       const box = new Graphics().rect(-w / 2, -h, w, h).fill(0x006400).stroke({ color: 0x000000, width: 1 });
       text.position.set(0, -h / 2);
       this.nameTip.addChild(box, text);
-      this.nameTip.name = holder;
+      this.nameTip.label = holder;
     }
     const p = this.toLocal({ x: gx, y: gy });
     // над курсором-губами (его картинка поднимается на 20 px над точкой), в пределах экрана
@@ -116,7 +117,7 @@ export class Town extends Container {
 
   private hideName() {
     this.nameTip.visible = false;
-    this.nameTip.name = "";
+    this.nameTip.label = "";
   }
 
   /** Есть персонаж с доступным заданием. */
@@ -157,21 +158,9 @@ export class Town extends Container {
   private spreadPeople() {
     const shown = Object.entries(this.people)
       .filter(([, list]) => list[0].visible)
-      .map(([name, list]) => ({ s: list[0], x: this.rules.holders[name].position[0] }))
-      .sort((a, b) => a.x - b.x);
-    const gap = 0.75;
-    let edge = 0;
-    for (const p of shown) {
-      p.x = Math.max(p.x, edge);
-      edge = p.x + p.s.width * gap;
-    }
-    // справа за экран выходить нельзя: сдвигаем ряд влево (каждый не правее, чем следующий минус свой отступ)
-    for (let i = shown.length - 1; i >= 0; i--) {
-      const p = shown[i];
-      const max = i === shown.length - 1 ? 800 - p.s.width : shown[i + 1].x - p.s.width * gap;
-      p.x = Math.min(p.x, max);
-    }
-    for (const p of shown) p.s.x = Math.max(0, p.x);
+      .map(([name, list]) => ({ s: list[0], x: this.rules.holders[name].position[0] }));
+    const xs = layoutPeople(shown.map(({ s, x }) => ({ x, width: s.width })));
+    shown.forEach(({ s }, i) => (s.x = xs[i]));
   }
 
   private async talk(holder: string) {

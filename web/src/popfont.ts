@@ -36,14 +36,16 @@ export async function loadFonts() {
 
 /** Глиф символа; в части шрифтов «Цветка Стихий» (Dialog, Dialog2…) нет «ё» — тогда «е», как в книжном наборе. */
 function glyph(font: FontData, ch: string): Glyph | undefined {
-  return font.glyphs[ch] ?? (ch === "ё" ? font.glyphs["е"] : ch === "Ё" ? font.glyphs["Е"] : undefined);
+  return font.glyphs[ch] ?? (ch === "ё" ? font.glyphs.е : ch === "Ё" ? font.glyphs.Е : undefined);
 }
 
 function cell(font: FontData, g: Glyph) {
   const key = `${font.image}:${g[0]},${g[1]},${g[2]},${g[3]}`;
   let t = cells.get(key);
   if (!t) {
-    t = new Texture({ source: sheets.get(font.image)!.source, frame: new Rectangle(g[0], g[1], g[2], g[3]) });
+    const sheet = sheets.get(font.image);
+    if (!sheet) throw new Error(`Шрифт не загружен: ${font.image}`);
+    t = new Texture({ source: sheet.source, frame: new Rectangle(g[0], g[1], g[2], g[3]) });
     cells.set(key, t);
   }
   return t;

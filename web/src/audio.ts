@@ -1,5 +1,6 @@
 // Звуки и музыка оригинала (public/audio): короткие звуки через WebAudio, музыка — плейлистом из game_list.txt / menu_list.txt.
-import { loadOptions, type Options, saveOptions } from "./state";
+import { loadOptions, type Options, saveOptions } from "./options";
+import { defaultRandom } from "./rng";
 
 const MENU_TRACKS = ["menu", "game5"];
 const GAME_TRACKS = ["game1", "game2", "game3", "game4", "game5"];
@@ -22,16 +23,18 @@ class AudioManager {
     } catch {
       return; // без WebAudio игра просто молчит
     }
-    this.soundGain = this.ctx.createGain();
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.soundGain = ctx.createGain();
     this.soundGain.gain.value = this.options.sound;
-    this.soundGain.connect(this.ctx.destination);
+    this.soundGain.connect(ctx.destination);
     const list = files.filter((f) => !/^(menu|game\d)\./.test(f));
     let done = 0;
     await Promise.all(
       list.map(async (f) => {
           try {
             const res = await fetch(`audio/${f}`);
-            const buf = await this.ctx!.decodeAudioData(await res.arrayBuffer());
+            const buf = await ctx.decodeAudioData(await res.arrayBuffer());
             this.buffers.set(f.replace(/\.(ogg|wav)$/, ""), buf);
           } catch {
             // нечитаемый или пустой звук пропускаем
@@ -79,7 +82,7 @@ class AudioManager {
     const list = kind === "menu" ? MENU_TRACKS : GAME_TRACKS;
     if (this.playlist === list) return;
     this.playlist = list;
-    this.index = kind === "game" ? Math.floor(Math.random() * list.length) : 0;
+    this.index = kind === "game" ? Math.floor(defaultRandom() * list.length) : 0;
     // пробуем сразу: если браузер разрешает автовоспроизведение, музыка играет уже при открытии игры
     this.startTrack();
   }

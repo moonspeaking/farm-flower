@@ -43,10 +43,10 @@ cd web
 ../.venv/bin/python ../tools/export_cursors.py ../original/game .
 ../.venv/bin/python ../tools/export_particles.py ../original/game .
 npm ci && npx vite
-# проверки без браузера: схема квестов, квестовая цепочка, модели фермы, волны, сохранения
+# проверки без браузера: схема данных и квестов, квестовая цепочка, модели фермы/растений/ИИ, букеты, хранилище, волны, сохранения
 npm test
 npm run lint          # Biome
-npm run test:e2e      # Playwright: меню → опции → новая игра (нужен Chrome)
+npm run test:e2e      # Playwright: меню, день, магазин, бой, букеты, сохранения, диалог, пауза, карта 3–5, финал (нужен Chrome)
 npm run format        # Biome, форматирование
 ```
 
@@ -56,7 +56,7 @@ npm run format        # Biome, форматирование
 - повтор атрибута в одном теге (`location_1.xml`, `well_object`: `pail_2` дважды) — берётся последний;
 - волны: приставки `casual-` / `hardcore-` (и опечатка `hardocre-`), модификаторы `boar!@1*2$3` — сохраняются в `specs`; смысл разобран
   по exe (0x419650 фильтр приставок, 0x4197a0 флаг «!», 0x40e2a0 срез до первого `-`): `@` уровень, `*` жизнь, `#` скорость,
-  `$` призы, `+` атака, `!` не замирает при ударе (`web/src/bugs.ts` `parseBugSpec`);
+  `$` призы, `+` атака, `!` не замирает при ударе (`web/src/bug-arriver.ts` `parseBugSpec`);
 - `delay` у группы волны берётся из XML и умножается на погодный множитель `bug_arrive` (реализовано);
 - `<dynamic_obstacle name="well_00" removed="well_5"/>` — подмена объекта в локации;
 - число локаций — по файлам `location_N.xml` (5);

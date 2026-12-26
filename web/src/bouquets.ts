@@ -6,28 +6,11 @@ import { rgb } from "./popfont";
 import { fmt, type Rules } from "./rules";
 import type { Game } from "./state";
 import { autoBouquetLevel } from "./autobouquet";
+import { defaultRandom } from "./rng";
+import { autoFill, isOrderComplete, sellableProducts, type BouquetMove } from "./bouquet-assembly";
+import { applyBouquetDrop, basketDropPoint, resolveDropTarget } from "./bouquet-drop";
+import { BASKET, BLOCK, BP, CONES, FLOWER_POINTS, SLOTS_XY } from "./bouquet-layout";
 import { COLOR, drawTooltip, floatPoints, image, pop, tex, textButton, toast } from "./ui";
-
-/** Ячейки продажи (sell_products/slots «Цветка Стихий»): позиции относительно блока (122; 66). */
-const SLOTS_XY: [number, number][] = [[21, 0], [89, 1], [157, 2], [231, 1], [300, 1], [370, 0], [440, 0], [510, 0], [583, 0]];
-const BLOCK: [number, number] = [122, 66];
-
-/**
- * Конусы заказов: bouquet_points bp1…bp4 (левый верх конуса) + (44; 53) — центр, от которого считаются цена и место броска
- * (совпадает с центрами первой игры). Места цветов — c3 / c4 / c5 (для букетов из 3, 4, 5 цветов) от левого верха конуса.
- */
-const BP: [number, number][] = [[159, 235], [158, 379], [668, 235], [668, 377]];
-const CONE_CENTER: [number, number] = [44, 53];
-const CONES: [number, number][] = BP.map(([x, y]) => [x + CONE_CENTER[0], y + CONE_CENTER[1]]);
-const FLOWER_POINTS: Record<number, [number, number][]> = {
-  3: [[17, 38], [68, 30], [44, 58]],
-  4: [[44, 18], [10, 39], [85, 37], [44, 58]],
-  5: [[10, 39], [45, 20], [85, 37], [30, 60], [60, 60]],
-};
-/** Корзина: внутренняя область, где лежат цветы. */
-const BASKET = new Rectangle(352, 308, 216, 160);
-/** Куда можно опустить цветок, чтобы он лёг в корзину (чуть шире самой корзины). */
-const BASKET_DROP = new Rectangle(340, 290, 240, 190);
 
 interface Loose {
   product: string;
@@ -165,42 +148,28 @@ export class BouquetScreen extends Container {
   }
 
   /**
-   * Нажатие на свободное место букета (exe 0x510950). Уровень 1: нужный цветок сам переносится из корзины (0x510b80).
-   * Уровень 2 («достаточно нажать на нужный букет»): в букет переносятся все подходящие цветы, какие есть в корзине (0x510da0).
+   * Нажатие на свободное место букета (exe 0x510950): правила автосборки — в bouquet-assembly.ts,
+   * здесь анимация переноса и обновление экрана.
    */
   private autoTap(oi: number, si: number) {
     const ab = this.rules.auto_bouquet;
     if (!ab) return;
     const level = autoBouquetLevel(ab.thresholds, this.game.autoSold).level;
     if (level <= 0) return;
-    if (level < 2) {
-      if (this.autoMove(oi, si)) this.afterAuto(oi);
-      return;
-    }
-    const o = this.game.bouquets.orders[oi];
-    let moved = false;
-    o.items.forEach((_, i) => {
-      if (!o.placed[i] && this.autoMove(oi, i)) moved = true;
-    });
-    if (moved) this.afterAuto(oi);
+    const moves = autoFill(level, this.game.bouquets.orders, this.game.storage, { oi, si });
+    if (!moves.length) return;
+    moves.forEach((m) => this.animateAutoMove(m));
+    this.afterAuto(oi);
   }
 
-  /** Перенести нужный месту si цветок из корзины: склад − 1, цветок пропадает из корзины. */
-  private autoMove(oi: number, si: number) {
-    const o = this.game.bouquets.orders[oi];
-    const product = o?.items[si];
-    if (!product || o.placed[si] || (this.game.storage.get(product) ?? 0) <= 0) return false;
-    this.game.storage.set(product, (this.game.storage.get(product) ?? 0) - 1);
-    const idx = this.loose.findIndex((l) => l.product === product);
-    // полёт цветка из корзины на место в букете (exe 0x511060)
-    const ghost = this.ghosts.find((g) => g.order === oi && g.slot === si)?.sprite;
-    if (idx >= 0) {
-      const from = this.loose[idx].sprite;
-      if (ghost) this.flyFlower(product, [from.x, from.y], [ghost.x, ghost.y]);
-      this.loose.splice(idx, 1)[0].sprite.destroy();
-    }
-    o.placed[si] = product;
-    return true;
+  /** Перенос из корзины на место букета: убрать цветок из корзины и показать полёт (exe 0x511060). */
+  private animateAutoMove(m: BouquetMove) {
+    const idx = this.loose.findIndex((l) => l.product === m.product);
+    const ghost = this.ghosts.find((g) => g.order === m.oi && g.slot === m.si)?.sprite;
+    if (idx < 0) return;
+    const from = this.loose[idx].sprite;
+    if (ghost) this.flyFlower(m.product, [from.x, from.y], [ghost.x, ghost.y]);
+    this.loose.splice(idx, 1)[0].sprite.destroy();
   }
 
   /**
@@ -227,8 +196,7 @@ export class BouquetScreen extends Container {
   private afterAuto(oi: number) {
     audio.play("flower_put_");
     this.game.changed();
-    const o = this.game.bouquets.orders[oi];
-    if (o.placed.every(Boolean)) this.complete(oi);
+    if (isOrderComplete(this.game.bouquets.orders[oi])) this.complete(oi);
     this.render();
   }
 
@@ -238,18 +206,13 @@ export class BouquetScreen extends Container {
     this.onClose();
   }
 
-  /** Сортировка видов: по семейству и стадии (ромашка 1, 2, 3, дерево…). */
-  private products() {
-    return [...this.game.storage.entries()].filter(([, n]) => n > 0).map(([p]) => p).sort();
-  }
-
   // ---------------------------------------------------------------- верхняя полка: продажа
 
   private render() {
     this.slots.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.hideTip();
     const t = this.rules.texts;
-    this.products().slice(0, 9).forEach((product, i) => {
+    sellableProducts(this.game.storage).slice(0, 9).forEach((product, i) => {
       const n = this.game.storage.get(product) ?? 0;
       const price = this.game.sellPrice(this.rules.products[product]?.price ?? 0);
       const x = BLOCK[0] + SLOTS_XY[i][0];
@@ -331,7 +294,7 @@ export class BouquetScreen extends Container {
   private addLoose(product: string, at?: [number, number]) {
     const s = image(product);
     s.anchor.set(0.5);
-    const [x, y] = at ?? [BASKET.x + 20 + Math.random() * (BASKET.width - 40), BASKET.y + 20 + Math.random() * (BASKET.height - 40)];
+    const [x, y] = at ?? [BASKET.x + 20 + defaultRandom() * (BASKET.width - 40), BASKET.y + 20 + defaultRandom() * (BASKET.height - 40)];
     s.position.set(x, y);
     s.eventMode = "static";
     s.cursor = "grab";
@@ -370,47 +333,40 @@ export class BouquetScreen extends Container {
     this.held = null;
     const p = this.toLocal({ x: gx, y: gy });
     h.sprite.destroy();
-    // конус заказа под курсором и первое свободное место нужного цветка
-    const oi = CONES.findIndex(([cx, cy]) => Math.abs(p.x - cx) < 62 && p.y > cy - 70 && p.y < cy + 50);
-    const order = oi >= 0 ? this.game.bouquets.orders[oi] : undefined;
-    const si = order ? order.items.findIndex((it, i) => it === h.product && !order.placed[i]) : -1;
-    if (!h.slot) this.hooks.dropped?.(!!order && si >= 0);
-    if (order && si >= 0) {
-      // цветок уходит в букет: из корзины или с прежнего места (в том же или другом заказе)
-      if (h.slot) this.game.bouquets.orders[h.slot.oi].placed[h.slot.si] = null;
-      else {
+    const target = resolveDropTarget(p.x, p.y, h.product, this.game.bouquets.orders);
+    const outcome = applyBouquetDrop(this.game.bouquets.orders, this.game.storage, h.slot ?? null, target);
+    if (!h.slot) this.hooks.dropped?.(outcome.kind === "placed");
+    if (outcome.kind === "placed") {
+      // цветок ушёл в букет из корзины: убрать его спрайт из корзины
+      if (!outcome.fromSlot) {
         const idx = this.loose.findIndex((l) => l.sprite === h.from);
         if (idx >= 0) this.loose.splice(idx, 1)[0].sprite.destroy();
-        this.game.storage.set(h.product, Math.max(0, (this.game.storage.get(h.product) ?? 0) - 1));
       }
-      order.placed[si] = h.product;
       audio.play("flower_put_");
       this.game.changed();
-      if (order.placed.every(Boolean)) this.complete(oi);
+      if (isOrderComplete(this.game.bouquets.orders[outcome.oi])) this.complete(outcome.oi);
       this.render();
       return;
     }
-    // в корзину — на любое место в её пределах
-    if (!order && BASKET_DROP.contains(p.x, p.y)) {
-      const at: [number, number] = [Math.min(Math.max(p.x, BASKET.x + 12), BASKET.right - 12), Math.min(Math.max(p.y, BASKET.y + 12), BASKET.bottom - 12)];
-      if (h.slot) {
-        // снятый с букета цветок возвращается в запасы и ложится туда, где его отпустили
-        this.game.bouquets.orders[h.slot.oi].placed[h.slot.si] = null;
-        this.game.storage.set(h.product, (this.game.storage.get(h.product) ?? 0) + 1);
-        this.addLoose(h.product, at);
-        this.game.changed();
-        this.render();
-      } else {
-        h.from.position.set(...at);
-        h.from.alpha = 1;
-        this.basket.children.sort((a, b) => a.y - b.y);
-      }
+    if (outcome.kind === "returned") {
+      // снятый с букета цветок возвращается в запасы и ложится туда, где его отпустили
+      this.addLoose(outcome.product, basketDropPoint(p.x, p.y));
+      audio.play("flower_put_");
+      this.game.changed();
+      this.render();
+      return;
+    }
+    if (outcome.kind === "basket") {
+      // цветок из корзины переложили в другое место корзины
+      h.from.position.set(...basketDropPoint(p.x, p.y));
+      h.from.alpha = 1;
+      this.basket.children.sort((a, b) => a.y - b.y);
       audio.play("flower_put_");
       return;
     }
     h.from.alpha = 1;
     // «не нужен» — только для цветка из корзины, брошенного на чужой заказ
-    if (order && !h.slot) toast(this, "Этот цветок здесь не нужен", p.x, p.y - 40);
+    if (target.kind === "order" && !h.slot) toast(this, "Этот цветок здесь не нужен", p.x, p.y - 40);
   }
 
   // ---------------------------------------------------------------- заказы
@@ -445,7 +401,8 @@ export class BouquetScreen extends Container {
           s.cursor = "grab";
           s.on("pointerdown", (e) => {
             e.stopPropagation();
-            this.pick(o.placed[si]!, s, e.global.x, e.global.y, { oi, si });
+            const placed = o.placed[si];
+            if (placed) this.pick(placed, s, e.global.x, e.global.y, { oi, si });
           });
         } else {
           // место ещё свободно: подсказка — полупрозрачный нужный цветок

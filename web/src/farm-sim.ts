@@ -1,4 +1,5 @@
 // Модели фермы без Pixi: часы дня, ведро колодца, предупреждения старта дня, погода и быстрые бонусы.
+import { defaultRandom } from "./rng";
 import type { Weather } from "./state";
 
 export interface WellDefLike {
@@ -75,7 +76,7 @@ export class DayTimer {
 }
 
 /** Погода дня (exe 0x411bbe): до 5-го дня всегда обычная, дальше поровну обычная, солнце и дождь. */
-export function rollDayWeather(day: number, random = Math.random): Weather {
+export function rollDayWeather(day: number, random = defaultRandom): Weather {
   if (day < 5) return "normal";
   return (["normal", "sun", "rain"] as const)[Math.floor(random() * 3)];
 }
@@ -107,6 +108,34 @@ const BONUS_TIERS = [
 /** Ступень быстрого бонуса по остатку окна seconds; null — окно закрыто, бонуса нет. */
 export function bonusTier(seconds: number) {
   return BONUS_TIERS.find((t) => seconds < t.within) ?? null;
+}
+
+export interface ComboHit {
+  /** Суффикс ключа подписи: _best / _good / "". */
+  suffix: string;
+  /** Множитель опыта. */
+  mult: number;
+  /** Номер действия в серии (1 — первое). */
+  count: number;
+}
+
+/** Серии быстрых действий: сбор и полив считаются отдельно (exe HintLayer +0x78 у сбора, +0x7c у полива). */
+export class ActionCombo {
+  private readonly counts: Record<"gather" | "pour", number> = { gather: 1, pour: 1 };
+
+  /** Успешное быстрое действие через seconds после открытия окна; null — окно закрыто, бонуса нет. */
+  hit(kind: "gather" | "pour", seconds: number): ComboHit | null {
+    const tier = bonusTier(seconds);
+    if (!tier) return null;
+    const count = this.counts[kind];
+    this.counts[kind] = count + 1;
+    return { suffix: tier.suffix, mult: tier.mult, count };
+  }
+
+  /** Окно закрылось без действия — серия начинается заново (0x49ef20). */
+  miss(kind: "gather" | "pour"): void {
+    this.counts[kind] = 1;
+  }
 }
 
 /** «Экономный Полив» (exe, HintLayer: сравнение с 3,0): растению осталось жить не больше стольких секунд. */

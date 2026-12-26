@@ -2,6 +2,7 @@
 // части, предметы, растения, метки и ключи волн. Вызывается при загрузке правил; ошибки печатаются списком.
 import type { Action, Cond, Quest } from "./quests";
 import type { BugDef } from "./rules";
+import { validateGameData } from "./schema-data";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -86,6 +87,7 @@ export function validateRules(data: unknown): string[] {
   }
   if (!Array.isArray(raw.weapons)) errors.push("weapons: ожидается массив имён оружия");
   if (errors.length) return errors;
+  errors.push(...validateGameData(raw));
 
   const vegetations = new Set(Object.keys(raw.vegetations as Obj));
   const products = new Set(Object.keys(raw.products as Obj));

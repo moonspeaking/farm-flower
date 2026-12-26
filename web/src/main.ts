@@ -1,5 +1,7 @@
 // «Ферма Айрис» (Magic Farm 1) на PixiJS: загрузка ресурсов, меню и запуск игровой сессии.
 import { Application, Container, Graphics } from "pixi.js";
+import { createGameDevApi } from "./dev-api";
+import { loaderBridge, setDevGlobal } from "./bridge";
 import { audio } from "./audio";
 import { installCursors } from "./cursors";
 import { offerInstall } from "./install";
@@ -9,7 +11,7 @@ import { newUserDialog, selectUserScreen } from "./users";
 import { loadParticles } from "./particles";
 import { Menu } from "./menu";
 import { loadRules } from "./rules";
-import { Game } from "./state";
+import { appGameContext, fromSave } from "./game-context";
 import { loadFonts } from "./popfont";
 import { creditsScreen } from "./credits";
 import { aboutScreen, highscoresScreen, optionsScreen, trophyRoomScreen } from "./screens";
@@ -26,16 +28,18 @@ async function main() {
   // (на экранах без P3 ничего не меняется)
   const gl = (app.renderer as { gl?: WebGL2RenderingContext }).gl;
   if (gl && "drawingBufferColorSpace" in gl) gl.drawingBufferColorSpace = "display-p3";
-  document.getElementById("game")!.appendChild(app.canvas);
+  const host = document.getElementById("game");
+  if (!host) throw new Error("В index.html нет элемента #game");
+  host.appendChild(app.canvas);
 
   // профиль лежит в localStorage: просим браузер не вычищать его при нехватке места
   void navigator.storage?.persist?.().catch(() => undefined);
   installCursors(app);
   const rules = await loadRules();
   // экран загрузки из index.html: картинки — основная часть (≈ 70 %), звуки ≈ 20 %, шрифты и частицы — остаток
-  const loader = (window as unknown as { __loader?: { set(p: number): void; done(): void } }).__loader;
+  const loader = loaderBridge();
   const part = { img: 0, snd: 0, rest: 0 };
-  const report = () => loader?.set(0.7 * part.img + 0.2 * part.snd + 0.1 * part.rest);
+  const report = () => loader?.set?.(0.7 * part.img + 0.2 * part.snd + 0.1 * part.rest);
   await Promise.all([
     loadImages(rules.core_images, (f) => ((part.img = f), report())),
     loadFonts().then(() => ((part.rest += 0.5), report())),
@@ -51,7 +55,7 @@ async function main() {
   window.addEventListener("pagehide", () => audio.setVisible(false));
   audio.playMusic("menu"); // музыка меню — сразу при открытии; если браузер не разрешил, начнётся с первого касания
   document.title = rules.texts.title;
-  loader?.done();
+  loader?.done?.();
   offerInstall();
   cacheRemainingLocations();
   setupPageHints();
@@ -64,31 +68,32 @@ async function main() {
   const frame = new Graphics().rect(0, 0, W, H).fill(0xffffff);
   world.addChild(frame);
   world.mask = frame;
-  const session = new WorldSession(world, frame, rules, (isMenu) => {
+  const ctx = appGameContext();
+  const session = new WorldSession(world, frame, rules, ctx, (isMenu) => {
     if (onMainMenu === isMenu) return;
     onMainMenu = isMenu;
     viewport.fit();
   });
 
-  const levelsOf = (g: Game) => Object.fromEntries(Object.entries(g.trophies).map(([k, v]) => [k, v.level]));
   const menu = new Menu(rules, {
     options: () => optionsScreen(world, rules, () => undefined),
     highscores: () => highscoresScreen(world, rules, () => undefined),
     trophies: () => {
-      const saved = Game.fromSave(rules);
-      void trophyRoomScreen(world, rules, saved ? levelsOf(saved) : {}, () => undefined);
+      const saved = fromSave(rules, ctx);
+      const levels = saved ? Object.fromEntries(Object.entries(saved.trophies).map(([k, v]) => [k, v.level])) : {};
+      void trophyRoomScreen(world, rules, levels, () => undefined);
     },
     about: () => void aboutScreen(world, rules),
     credits: () => void creditsScreen(world, rules, () => undefined),
     play: (fresh, difficulty, slot) => session.start(fresh, difficulty, slot),
     userName: () => currentProfile()?.name ?? null,
     changeUser: () => selectUserScreen(world, rules, () => menu.refreshUser()),
-  });
+  }, ctx);
   session.attachMenu(menu);
   session.showMenu();
 
   const overlays = createOverlays({
-    world, rules, menu,
+    world, rules, menu, ctx,
     currentGame: () => session.currentGame(),
     curFarm: () => session.curFarm(),
     curTown: () => session.curTown(),
@@ -103,21 +108,7 @@ async function main() {
     if (profiles().length) selectUserScreen(world, rules, () => menu.refreshUser());
     else void newUserDialog(world, rules, false).then(() => menu.refreshUser());
   }
-  if (import.meta.env.DEV) Object.assign(window, {
-    __game: {
-      app,
-      get farm() { return session.curFarm(); },
-      get town() { return session.curTown(); },
-      get game() { return session.currentGame(); },
-      get map() { return session.map; },
-      enter: (n: number, scene: "farm" | "town") => {
-        const g = session.currentGame();
-        if (g) void session.enter(g, n, scene);
-      },
-      menu,
-      has: (names: string[]) => hasImages(names),
-    },
-  });
+  setDevGlobal("__game", createGameDevApi({ app, world, session, menu, rules, hasImages, blocked: () => overlays.blocked() }));
 
   window.addEventListener("keydown", (e) => overlays.handleKey(e));
   document.addEventListener("visibilitychange", () => overlays.persistIfHidden());
@@ -131,6 +122,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  (window as unknown as { __loader?: { fail(t: string): void } }).__loader?.fail(`Ошибка: ${e}`);
+  loaderBridge()?.fail?.(`Ошибка: ${e}`);
   console.error(e);
 });

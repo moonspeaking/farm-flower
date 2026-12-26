@@ -1,6 +1,8 @@
 // Предложение установить игру как приложение (PWA): значок на рабочем столе, запуск без адресной строки, работа без сети.
 // Chrome, Edge, Samsung Internet дают событие beforeinstallprompt; Safari на iPhone/iPad его не знает — показываем подсказку, как добавить вручную.
 
+import { localStore } from "./storage";
+
 interface InstallEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -30,22 +32,18 @@ window.addEventListener("appinstalled", () => {
 const standalone = () =>
   matchMedia("(display-mode: standalone)").matches ||
   matchMedia("(display-mode: fullscreen)").matches ||
-  (navigator as unknown as { standalone?: boolean }).standalone === true;
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 const ios = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 function snoozed() {
-  try {
-    const t = Number(localStorage.getItem(KEY));
-    return t > 0 && Date.now() - t < SNOOZE_DAYS * 86400_000;
-  } catch {
-    return false;
-  }
+  const t = Number(localStore.get(KEY));
+  return t > 0 && Date.now() - t < SNOOZE_DAYS * 86400_000;
 }
 
 function snooze() {
   try {
-    localStorage.setItem(KEY, String(Date.now()));
+    localStore.set(KEY, String(Date.now()));
   } catch {
     /* без хранилища напомним в следующий раз */
   }

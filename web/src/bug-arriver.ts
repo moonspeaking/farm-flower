@@ -1,5 +1,6 @@
 // Чистая логика волн и строк вредителей без Pixi: разбор спецификаций, фильтр сложности и BugArriver.
 import type { Rules } from "./rules";
+import { defaultRandom, type Random, randomInt } from "./rng";
 
 /** Модификаторы вредителя из строки волны или горна (exe 0x401fa0): @уровень, *жизнь, #скорость, $призы, +атака. */
 export interface BugMods {
@@ -103,7 +104,7 @@ export class BugArriver {
   }
 
   /** Имя вредителя, которому пора появиться (не больше одного за кадр), или null. */
-  tick(rules: Rules, dt: number, fieldEmpty: boolean, arrive: number, key = "", difficulty = "casual"): string | null {
+  tick(rules: Rules, dt: number, fieldEmpty: boolean, arrive: number, key = "", difficulty = "casual", random: Random = defaultRandom): string | null {
     const s = this.state;
     const g = s.groups[0];
     if (!g) {
@@ -128,7 +129,7 @@ export class BugArriver {
       if (g.wait <= 0) s.groups.shift();
       return null;
     }
-    const name = g.bugs.splice(Math.floor(Math.random() * g.bugs.length), 1)[0];
+    const name = g.bugs.splice(randomInt(g.bugs.length, random), 1)[0];
     if (!g.bugs.length) g.wait = g.delay * arrive;
     return name;
   }

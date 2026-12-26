@@ -18,6 +18,7 @@
 // участок — гладстеп 3u²−2u³. Масштаб/гравитация частиц зависят от оставшегося времени:
 // product — scale = сохранённый · остаток, prizes — то же + 0,4 (0x880b40), water — гравитация = остаток.
 import { Container, Sprite } from "pixi.js";
+import { defaultRandom } from "./rng";
 import { tex } from "./ui";
 
 export interface PsiConfig {
@@ -64,7 +65,7 @@ export async function loadParticles() {
   configs = (await (await fetch("data/particles.json")).json()) as Record<string, PsiConfig>;
 }
 
-const rand = (a: number, b: number) => a + (b - a) * Math.random();
+const rand = (a: number, b: number) => a + (b - a) * defaultRandom();
 
 /**
  * Быстрый обратный корень из exe (0x7e4150): трюк Quake с одной итерацией Ньютона,
@@ -177,7 +178,7 @@ export class Emitter {
     const c = this.cfg;
     const life = rand(c.life[0], c.life[1]);
     // позиция — на отрезке предыдущая→текущая точка эмиттера + разброс ±2 (0x79ee5d…0x79eeeb)
-    const r = Math.random();
+    const r = defaultRandom();
     const x = this.segFrom[0] + (this.segTo[0] - this.segFrom[0]) * r + rand(-JITTER, JITTER);
     const y = this.segFrom[1] + (this.segTo[1] - this.segFrom[1]) * r + rand(-JITTER, JITTER);
     // направление: angle − π/2 + rand(0, spread) − spread/2 (0x79eef1…0x79ef2c);

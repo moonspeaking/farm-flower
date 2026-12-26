@@ -1,5 +1,6 @@
 // Уведомления об особых умениях, брызги воды и погода на ферме.
 import { Container, Graphics } from "pixi.js";
+import { defaultRandom } from "./rng";
 import type { Weather } from "./state";
 import { COLOR, image, pop, W, H } from "./ui";
 
@@ -36,9 +37,9 @@ export function skillNotice(parent: Container, text: string, have: number, next:
 /** Капли воды, разлетающиеся при поливе (частицы water-changes в оригинале — файл .psi). */
 export function splash(parent: Container, x: number, y: number) {
   const drops = Array.from({ length: 9 }, () => ({
-    g: new Graphics().circle(0, 0, 2 + Math.random() * 2).fill({ color: 0x6fb8ff, alpha: 0.9 }),
-    vx: (Math.random() - 0.5) * 140,
-    vy: -90 - Math.random() * 70,
+    g: new Graphics().circle(0, 0, 2 + defaultRandom() * 2).fill({ color: 0x6fb8ff, alpha: 0.9 }),
+    vx: (defaultRandom() - 0.5) * 140,
+    vy: -90 - defaultRandom() * 70,
   }));
   for (const d of drops) {
     d.g.position.set(x, y);
@@ -68,7 +69,7 @@ export class WeatherFx extends Container {
 
   constructor() {
     super();
-    for (let i = 0; i < 90; i++) this.streaks.push({ x: Math.random() * W, y: Math.random() * H, v: 420 + Math.random() * 240 });
+    for (let i = 0; i < 90; i++) this.streaks.push({ x: defaultRandom() * W, y: defaultRandom() * H, v: 420 + defaultRandom() * 240 });
     this.addChild(this.layer, this.g);
     this.eventMode = "none";
   }
@@ -85,7 +86,7 @@ export class WeatherFx extends Container {
     for (const s of this.streaks) {
       s.y += s.v * dt;
       s.x -= s.v * 0.18 * dt;
-      if (s.y > H) [s.y, s.x] = [-10, Math.random() * (W + 120)];
+      if (s.y > H) [s.y, s.x] = [-10, defaultRandom() * (W + 120)];
       this.g.moveTo(s.x, s.y).lineTo(s.x - 3, s.y + 14).stroke({ color: 0xcfe4ff, width: 1.2, alpha: 0.6 });
     }
   }

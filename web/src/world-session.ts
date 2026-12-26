@@ -1,13 +1,15 @@
 // Игровая сессия: сцены локаций (ферма ⇄ город ⇄ карта), комиксы, загрузка локаций и переходы.
 import { Container } from "pixi.js";
 import { audio } from "./audio";
+import { loaderBridge, setDevGlobal } from "./bridge";
 import { Farm } from "./farm";
 import type { Menu } from "./menu";
+import { clearSave, fromSave, newGame, type GameContext } from "./game-context";
 import { profiles } from "./profiles";
 import { QuestEngine } from "./quests";
 import { locationRules, type Rules } from "./rules";
 import { comicsScreen, recordScore, trophyAwardPopup } from "./screens";
-import { Game, type Difficulty } from "./state";
+import type { Difficulty, Game } from "./state";
 import { Town } from "./town";
 import { Tutorial } from "./tutorial";
 import { dialog, hasImages, loadImages, unloadImages } from "./ui";
@@ -33,15 +35,12 @@ export class WorldSession {
     private readonly world: Container,
     private readonly frame: Container,
     private readonly rules: Rules,
+    private readonly ctx: GameContext,
     private readonly onMainMenuChange: (isMenu: boolean) => void,
   ) {
     this.world.addChild(this.comicOverlay);
-    if (import.meta.env.DEV) {
-      Object.assign(window, {
-        __comics: (key: string) => this.playComic(key), // отладка: показать комикс
-        __closeComic: () => this.closeComic?.(), // отладка: закрыть висящий комикс
-      });
-    }
+    setDevGlobal("__comics", (key: string) => this.playComic(key)); // отладка: показать комикс
+    setDevGlobal("__closeComic", () => this.closeComic?.()); // отладка: закрыть висящий комикс
   }
 
   attachMenu(menu: Menu) {
@@ -58,11 +57,11 @@ export class WorldSession {
   }
 
   curFarm() {
-    return this.game ? this.farms[this.game.loc] ?? null : null;
+    return this.game ? (this.farms[this.game.loc] ?? null) : null;
   }
 
   curTown() {
-    return this.game ? this.towns[this.game.loc] ?? null : null;
+    return this.game ? (this.towns[this.game.loc] ?? null) : null;
   }
 
   get map() {
@@ -71,6 +70,12 @@ export class WorldSession {
 
   showMenu() {
     if (this.menu) this.show(this.menu);
+  }
+
+  /** Убрать текущие подсказки (отладка/e2e): мира и всех ферм. */
+  dismissTutorial() {
+    this.worldTut?.dismiss();
+    for (const f of Object.values(this.farms)) f.dismissTutorial();
   }
 
   private show(scene: Container) {
@@ -89,12 +94,12 @@ export class WorldSession {
   private async ensureLocation(n: number) {
     const names = this.rules.location_images[String(n)] ?? [];
     if (hasImages(names)) return;
-    const screen = (window as unknown as { __loader?: { show(): void; set(p: number): void; done(): void } }).__loader;
-    screen?.show();
+    const screen = loaderBridge();
+    screen?.show?.();
     try {
-      await loadImages(names, (f) => screen?.set(f));
+      await loadImages(names, (f) => screen?.set?.(f));
     } finally {
-      screen?.done();
+      screen?.done?.();
     }
   }
 
@@ -124,63 +129,86 @@ export class WorldSession {
     void unloadImages(drop);
   }
 
-  /** Создаёт ферму и город локации n (игра уже переключена на неё). */
+  /** Создаёт ферму, движок квестов и город локации n (игра уже переключена на неё). */
   private build(g: Game, n: number) {
     if (this.farms[n]) return;
+    const tut = this.worldTut;
+    if (!tut) throw new Error("Подсказки мира ещё не созданы");
     const lr = locationRules(this.rules, n);
-    const f: Farm = new Farm(lr, g, {
+    const farm = this.createFarm(lr, g, n);
+    const quests = this.createQuestEngine(lr, g, n, farm);
+    const town = this.createTown(lr, g, quests, farm, tut);
+    this.farms[n] = farm;
+    this.towns[n] = town;
+    setDevGlobal("__farm", farm); // отладка в браузере
+    setDevGlobal("__town", town); // отладка в браузере
+    this.world.addChild(farm, town);
+  }
+
+  private createFarm(lr: Rules, g: Game, n: number): Farm {
+    const farm: Farm = new Farm(lr, g, {
       toTown: () => {
-        this.towns[n].refresh();
-        this.show(this.towns[n]);
-        this.towns[n].entered();
+        const town = this.towns[n];
+        if (!town) return;
+        town.refresh();
+        this.show(town);
+        town.entered();
       },
-      toMenu: () => this.onMenu?.(f),
+      toMenu: () => this.onMenu?.(farm),
       dayEnded: () => recordScore(this.rules, profiles().find((p) => p.id === g.profile)?.name ?? "Айрис", g.day, g.gold, false, g.difficulty),
     });
-    const quests = new QuestEngine(lr.quests, g, {
-      removeAllVegetations: () => f.removeAllPlants(),
-      marked: (m) => {
-        // комикс концовки (exe 0x5226b0): при метке win_var_N вместе с win — ставится метка win_var_N_comics
-        // (0x44c2c0) и показывается комикс win_var_N_comics (0x516ef0); проверка идёт при постановке любой
-        // из меток, поэтому комикс ждёт обе — то есть появляется после финального диалога, а не выбора
-        const winComic = (v: "win_var_1" | "win_var_2") => {
-          if (g.marks.includes(v) && g.marks.includes("win") && !g.marks.includes(`${v}_comics`)) {
-            g.marks.push(`${v}_comics`);
-            void this.playComic(v);
-          }
-        };
-        if (m === "win") g.trophyBook.award("game_win", 1);
-        if (m === "win_var_1" || m === "win_var_2" || m === "win") {
-          winComic("win_var_1");
-          winComic("win_var_2");
-        }
-        if (m === "win") {
-          void this.presentationQueue.then(() => this.worldTut?.show("game_fin", 400, 300));
-        }
-      },
-      hasEmptyRidge: () => f.hasEmptyRidge(),
-      addVegetation: (v) => f.addVegetation(v),
-      removeVegetation: (v) => f.removeVegetation(v),
+    return farm;
+  }
+
+  private createQuestEngine(lr: Rules, g: Game, n: number, farm: Farm): QuestEngine {
+    return new QuestEngine(lr.quests, g, {
+      removeAllVegetations: () => farm.removeAllPlants(),
+      marked: (m) => this.onQuestMark(g, m),
+      hasEmptyRidge: () => farm.hasEmptyRidge(),
+      addVegetation: (v) => farm.addVegetation(v),
+      removeVegetation: (v) => farm.removeVegetation(v),
       location: () => n,
     });
-    const t: Town = new Town(lr, g, quests, {
+  }
+
+  /**
+   * Комикс концовки (exe 0x5226b0): при метке win_var_N вместе с win — ставится метка win_var_N_comics
+   * (0x44c2c0) и показывается комикс win_var_N_comics (0x516ef0); проверка идёт при постановке любой
+   * из меток, поэтому комикс ждёт обе — то есть появляется после финального диалога, а не выбора.
+   */
+  private onQuestMark(g: Game, m: string) {
+    const winComic = (v: "win_var_1" | "win_var_2") => {
+      if (g.marks.includes(v) && g.marks.includes("win") && !g.marks.includes(`${v}_comics`)) {
+        g.marks.push(`${v}_comics`);
+        void this.playComic(v);
+      }
+    };
+    if (m === "win") g.trophyBook.award("game_win", 1);
+    if (m === "win_var_1" || m === "win_var_2" || m === "win") {
+      winComic("win_var_1");
+      winComic("win_var_2");
+    }
+    if (m === "win") {
+      void this.presentationQueue.then(() => this.worldTut?.show("game_fin", 400, 300));
+    }
+  }
+
+  private createTown(lr: Rules, g: Game, quests: QuestEngine, farm: Farm, tut: Tutorial): Town {
+    return new Town(lr, g, quests, {
       toFarm: () => {
-        this.show(f);
-        f.refresh();
+        this.show(farm);
+        farm.refresh();
       },
       travel: (to) => void this.enter(g, to, "town"),
       toMap: () => {
-        this.show(this.worldMap!);
-        this.worldMap!.opened();
+        const map = this.worldMap;
+        if (!map) return;
+        this.show(map);
+        map.opened();
       },
-      saved: () => f.persist(),
-      menu: () => f.openMenu(),
-    }, this.worldTut!);
-    this.farms[n] = f;
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__farm = f; // отладка в браузере
-    this.towns[n] = t;
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__town = t; // отладка в браузере
-    this.world.addChild(f, t);
+      saved: () => farm.persist(),
+      menu: () => farm.openMenu(),
+    }, tut);
   }
 
   /** Комиксы показываются по очереди, в отдельном слое поверх сцен. */
@@ -218,7 +246,9 @@ export class WorldSession {
     g.switchLocation(n);
     this.build(g, n);
     this.dropOthers(n);
-    this.show(scene === "farm" ? this.farms[n] : this.towns[n]);
+    const target = scene === "farm" ? this.farms[n] : this.towns[n];
+    if (!target) return;
+    this.show(target);
     this.farms[n].refresh();
     this.towns[n].refresh();
     if (scene === "town") this.towns[n].entered();
@@ -235,7 +265,7 @@ export class WorldSession {
 
   /** Новая игра или загрузка сохранения/слота. */
   start(fresh: boolean, difficulty: Difficulty = "casual", slot: number | null = null): boolean {
-    const g = fresh ? new Game(this.rules) : Game.fromSave(this.rules, slot);
+    const g = fresh ? newGame(this.rules, this.ctx) : fromSave(this.rules, this.ctx, slot);
     if (!g) return false;
     if (fresh) g.difficulty = difficulty;
     void this.openGame(g, fresh);
@@ -250,7 +280,7 @@ export class WorldSession {
       await this.showLocationError();
       return;
     }
-    if (fresh) Game.clearSave();
+    if (fresh) clearSave(this.ctx);
     for (const f of Object.values(this.farms)) f.destroy({ children: true });
     for (const t of Object.values(this.towns)) t.destroy({ children: true });
     this.worldMap?.destroy({ children: true });
@@ -270,14 +300,18 @@ export class WorldSession {
     this.worldMap = new WorldMap(this.rules, g, {
       openTown: (n) => this.enter(g, n, "town"),
       openFarm: (n) => this.enter(g, n, "farm"),
-      close: () => this.show(this.towns[g.loc]),
+      close: () => {
+        const home = this.towns[g.loc];
+        if (home) this.show(home);
+      },
       hasQuests: (n) => (this.towns[n] ? this.towns[n].hasQuests() : this.questsLeft[n] ?? true),
     }, this.worldTut);
     this.world.addChild(this.worldMap, this.worldTut);
     audio.playMusic("game");
     // новая игра начинается в городе: слуга ждёт Айрис с письмом (квест old_servant)
-    this.show(fresh ? this.towns[g.loc] : this.farms[g.loc]);
-    if (fresh) this.towns[g.loc].entered();
+    const startScene = fresh ? this.towns[g.loc] : this.farms[g.loc];
+    if (startScene) this.show(startScene);
+    if (fresh) this.towns[g.loc]?.entered();
   }
 
   /** Кадр таймера: подсказки/карта идут всегда, ферма и город — когда открыты. */

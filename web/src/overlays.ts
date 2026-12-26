@@ -3,6 +3,7 @@ import type { Container } from "pixi.js";
 import { audio } from "./audio";
 import type { Farm } from "./farm";
 import type { Menu } from "./menu";
+import type { GameContext } from "./game-context";
 import type { Rules } from "./rules";
 import { gameMenu, optionsScreen, pauseOverlay, saveLoadScreen } from "./screens";
 import type { Difficulty, Game } from "./state";
@@ -13,6 +14,7 @@ export interface OverlayHost {
   readonly world: Container;
   readonly rules: Rules;
   readonly menu: Menu;
+  readonly ctx: GameContext;
   currentGame(): Game | null;
   curFarm(): Farm | null;
   curTown(): Town | null;
@@ -44,12 +46,13 @@ export function createOverlays(host: OverlayHost) {
         return true;
       },
       close: () => (slotsClose = null),
-    });
+    }, host.ctx);
   };
 
   function openMenu(f: Farm) {
-    if (closeMenu || paused || !host.currentGame()) return;
-    const cur = host.currentGame()!;
+    if (closeMenu || paused) return;
+    const cur = host.currentGame();
+    if (!cur) return;
     const done = () => (closeMenu = null);
     closeMenu = gameMenu(host.world, host.rules, {
       options: () => optionsScreen(host.world, host.rules, done),

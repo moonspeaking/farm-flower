@@ -5,7 +5,8 @@ import { rgb } from "./popfont";
 import type { Rules } from "./rules";
 import { fmt } from "./rules";
 import { comicsCaption, saveLoadScreen, selectDifficultyScreen } from "./screens";
-import { Game, type Difficulty } from "./state";
+import { hasSave, type GameContext } from "./game-context";
+import type { Difficulty } from "./state";
 import { COLOR, dialog, H, image, loadImages, pop, roundButton, textButton, unloadImages, W } from "./ui";
 
 export interface MenuEvents {
@@ -44,7 +45,7 @@ export class Menu extends Container {
   private readonly overlay = new Container();
   private greeting: PopLabel | null = null;
 
-  constructor(private readonly rules: Rules, private readonly events: MenuEvents) {
+  constructor(private readonly rules: Rules, private readonly events: MenuEvents, private readonly ctx: GameContext) {
     super();
     const t = rules.texts;
     const b = t.buttons_menu;
@@ -109,7 +110,7 @@ export class Menu extends Container {
 
   private async adventure() {
     const t = this.rules.texts;
-    const hasAutosave = Game.hasSave();
+    const hasAutosave = hasSave(this.ctx);
 
     // new_or_continue_game «Цветка Стихий»: кнопки столбиком — новая игра (310; 140), продолжить (175),
     // загрузить (210), вернуться (245)
@@ -150,7 +151,7 @@ export class Menu extends Container {
     saveLoadScreen(this.overlay, this.rules, "load", {
       close: () => undefined,
       pick: (slot) => this.events.play(false, undefined, slot),
-    });
+    }, this.ctx);
   }
 
   /** Новая игра: выбор сложности (select_difficult_screen), затем комикс. */

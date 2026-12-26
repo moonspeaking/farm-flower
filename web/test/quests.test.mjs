@@ -4,19 +4,11 @@ import { test } from "node:test";
 import { importTs } from "../import-ts.mjs";
 
 const rules = JSON.parse(await readFile(new URL("../public/data/rules.json", import.meta.url), "utf8"));
-const { Game, QuestEngine, locationRules } = await importTs("./check-entry.ts");
-
-let entries = new Map();
-Object.defineProperty(globalThis, "localStorage", { value: {
-  getItem: (key) => entries.get(key) ?? null,
-  setItem: (key, value) => entries.set(key, value),
-  removeItem: (key) => entries.delete(key),
-} });
+const { Game, MemoryStore, QuestEngine, locationRules } = await importTs("./check-entry.ts");
 
 /** Проходит квесты всех локаций без Pixi: диалоги, действия, дни и переходы; ресурсы для условий выдаёт бот. */
 function runQuests(difficulty = "casual") {
-  entries = new Map([["iris-flower-profiles", JSON.stringify({ users: [{ id: "4", name: "Айрис" }], current: "4" })]]);
-  const g = new Game(rules);
+  const g = new Game(rules, { store: new MemoryStore(), profile: "4" });
   g.difficulty = difficulty;
   const plants = new Map();
   const plantsAt = (n) => {
@@ -175,7 +167,7 @@ test("квестовая цепочка всех локаций проходит
 });
 
 test("set_barrels доливает воду до вместимости новых бочек и не отнимает лишнюю (exe 0x483dcd)", () => {
-  const g = new Game(rules);
+  const g = new Game(rules, { store: new MemoryStore(), profile: "4" });
   const eng = new QuestEngine(rules.quests, g, {
     removeAllVegetations() {}, addVegetation() { return false; }, removeVegetation() {}, marked() {}, hasEmptyRidge() { return false; }, location: () => g.loc,
   });

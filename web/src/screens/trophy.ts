@@ -97,6 +97,7 @@ export async function trophyAwardPopup(parent: Container, rules: Rules, name: st
   const { normal } = trophyImages(rules, name, level);
   await loadImages([normal]);
   const layer = new Container();
+  layer.label = "trophy-award";
   // на голой ферме награда «висела в воздухе», а белый текст сливался с травой — кладём её на свиток dialog_roll, как окна сообщений
   layer.addChild(shade());
   const box = new Container();
@@ -109,7 +110,8 @@ export async function trophyAwardPopup(parent: Container, rules: Rules, name: st
   const medal = image(normal);
   medal.anchor.set(0.5, 0.5);
   medal.position.set(cx, 181);
-  const text = pop(((rules.texts.medals ?? {})[`${name}_${Math.min(level, (rules.trophies?.[name]?.images ?? 1) - 1)}`] ?? "").replace(/\\n/g, "\n"), "Dialog", COLOR.black, { align: "center", wrap: 560 });
+  const medalText = rules.texts.medals?.[`${name}_${Math.min(level, (rules.trophies?.[name]?.images ?? 1) - 1)}`] ?? "";
+  const text = pop(medalText.replace(/\\n/g, "\n"), "Dialog", COLOR.black, { align: "center", wrap: 560 });
   text.anchor.set(0.5, 0);
   text.position.set(cx, 235);
   await new Promise<void>((resolve) => {
