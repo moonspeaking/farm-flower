@@ -213,6 +213,20 @@ test("loading restores drop limits from any journal task, not only crab/doctor",
   assert.equal(loaded.bugItems.snail_shell, 18);
 });
 
+test("loading drops stale cross-location journal entries of completed quests", () => {
+  const game = new Game(rules, { store, profile: "4" });
+  game.questStates[1].journal = {
+    "location_4/george1": {
+      person: "pirate_leader", location: "location_4", quest: "george1", tasks: [{ item: "talk" }],
+    },
+  };
+  game.questStates[4] = { enabled: {}, status: { george1: "done" }, delays: {}, journal: {} };
+  game.save([]);
+
+  const loaded = fromSave(rules, ctx);
+  for (const st of Object.values(loaded.questStates)) assert.equal(st?.journal?.["location_4/george1"], undefined);
+});
+
 test("loading moves legacy quest fields to Game and deletes them from the save", () => {
   const game = new Game(rules, { store, profile: "4" });
   game.gold = 77;

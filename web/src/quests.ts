@@ -1,5 +1,6 @@
 // Движок квестов «Фермы Айрис»: условия и действия из xml/locations/location_1_quests.xml.
 import type { Game } from "./state";
+import { locationRules } from "./rules";
 
 /** Условие квеста (enable_condition / active_if): атрибуты из XML приходят строками. */
 export type Cond =
@@ -257,6 +258,26 @@ export class QuestEngine {
     const enable = (sub: string) => (st.enabled[questName] = [...new Set([...(st.enabled[questName] ?? []), sub])]);
     const disable = (sub: string) => (st.enabled[questName] = (st.enabled[questName] ?? []).filter((s) => s !== sub));
     const here = () => `location_${this.hooks.location()}`;
+    // Журнал задания адресуется ключом «локация/квест». Задания могут добавлять/убирать записи другой локации
+    // (location="location_4" из 1-й), поэтому ищем запись по всем состояниям и храним в состоянии её локации.
+    const journalState = (location: string): QuestState => {
+      const n = Number(location.replace("location_", ""));
+      if (!Number.isFinite(n) || n < 1) return st;
+      if (n === g.loc) return st;
+      return (g.questStates[n] ??= newQuestState(locationRules(g.base, n).quests));
+    };
+    const findJournal = (location: string, name: string): JournalEntry | undefined => {
+      const key = `${location}/${name}`;
+      for (const s of Object.values(g.questStates)) {
+        const e = s?.journal?.[key];
+        if (e) return e;
+      }
+      return undefined;
+    };
+    const deleteJournal = (location: string, name: string) => {
+      const key = `${location}/${name}`;
+      for (const s of Object.values(g.questStates)) if (s?.journal) delete s.journal[key];
+    };
     // «Да, я готова к отплытию» / «Да, поплыли!» (travel, wait_travel): после разговора игрок оказывается в городе другой локации,
     // а не остаётся в городе, который только что закрылся
     const sails = actions.some((x) => x.type === "disable_sub_quest" && (x.name === "travel" || x.name === "wait_travel"));
@@ -326,22 +347,24 @@ export class QuestEngine {
           break;
         case "add_quest": {
           const location = a.location || here();
-          (st.journal ??= {})[`${location}/${a.quest_name}`] = { person: a.person, location, quest: a.quest_name, tasks: [] };
+          deleteJournal(location, a.quest_name);
+          const js = journalState(location);
+          (js.journal ??= {})[`${location}/${a.quest_name}`] = { person: a.person, location, quest: a.quest_name, tasks: [] };
           break;
         }
         case "add_task":
         case "add_task_count": {
-          const e = st.journal?.[`${a.location || here()}/${a.quest_name}`];
+          const e = findJournal(a.location || here(), a.quest_name);
           if (e) e.tasks.push(a.type === "add_task" ? { item: a.item } : { item: a.item, count: Number(a.count) });
           break;
         }
         case "remove_all_task": {
-          const e = st.journal?.[`${a.location || here()}/${a.quest_name}`];
+          const e = findJournal(a.location || here(), a.quest_name);
           if (e) e.tasks = [];
           break;
         }
         case "remove_quest":
-          if (st.journal) delete st.journal[`${a.location || here()}/${a.quest_name}`];
+          deleteJournal(a.location || here(), a.quest_name);
           break;
         // перестройка фермы на этапах квестов (3-я и 4-я локации: store_state → set_* → restore_state).
         // Диспетчер действий — 0x4808f0 (огромная цепочка сравнений имени узла). set_barrels 0x483dcd и
@@ -400,12 +423,12 @@ export class QuestEngine {
           g.bugItems[a.item] = 0;
           break;
         case "update_quest_title": {
-          const e = st.journal?.[`${a.location || here()}/${a.quest_name}`];
+          const e = findJournal(a.location || here(), a.quest_name);
           if (e) e.titleFrom = a.title_from;
           break;
         }
         case "change_quest_person": {
-          const e = st.journal?.[`${a.location || here()}/${a.quest_name}`];
+          const e = findJournal(a.location || here(), a.quest_name);
           if (e) e.person = a.person;
           break;
         }
@@ -442,7 +465,7 @@ export class QuestEngine {
           // а запись в журнале остаётся висеть; названные далее enable_sub_quest / next_sub_quest включат следующую часть
           if (a.status === "done") {
             if (current) disable(current);
-            if (st.journal) delete st.journal[`${here()}/${questName}`];
+            deleteJournal(here(), questName);
           }
           break;
         case "set_mark":

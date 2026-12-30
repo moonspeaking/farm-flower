@@ -69,6 +69,41 @@ function questActionBlocks(q: Quest): Action[][] {
 }
 
 /**
+ * Чистит журнал от последствий старого хранения: записи другой локации раньше могли лежать в состоянии
+ * текущей (add_quest с location="..."), поэтому после выполнения задания в своей локации строка не удалялась.
+ * Убираем дубли и записи, чей квест уже done; при необходимости переносим запись в состояние её локации.
+ */
+export function normalizeJournals(target: MigrationTarget, base: Rules): void {
+  const kept = new Map<string, { stateKey: number; canonical: boolean }>();
+  for (const [stateKeyRaw, state] of Object.entries(target.questStates)) {
+    const journal = state?.journal;
+    if (!journal) continue;
+    const stateKey = Number(stateKeyRaw);
+    for (const [key, entry] of Object.entries(journal)) {
+      const m = /^location_(\d+)\/(.+)$/.exec(key);
+      const n = m ? Number(m[1]) : stateKey;
+      const questName = entry?.quest || m?.[2] || "";
+      const quests = n === 1 ? base.quests : base.locations?.[String(n)]?.quests;
+      if (!quests?.[questName] || target.questStates[n]?.status?.[questName] === "done") {
+        delete journal[key];
+        continue;
+      }
+      const canonical = stateKey === n;
+      const prev = kept.get(key);
+      if (!prev) {
+        kept.set(key, { stateKey, canonical });
+      } else if (canonical && !prev.canonical) {
+        const prevJournal = target.questStates[prev.stateKey]?.journal;
+        if (prevJournal) delete prevJournal[key];
+        kept.set(key, { stateKey, canonical });
+      } else {
+        delete journal[key];
+      }
+    }
+  }
+}
+
+/**
  * Чинит старые сохранения по самим правилам квестов вместо захардкоженных ID:
  * 1) если квест уже принят (в enabled есть часть, которую включает блок с add_quest/add_task), восстанавливает
  *    запись журнала, недостающие задачи и их count, а также потерянный set_pests_key из этого блока;

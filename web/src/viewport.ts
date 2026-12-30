@@ -2,10 +2,21 @@
 import type { Application, Container } from "pixi.js";
 import { audio } from "./audio";
 import { setTextAspect } from "./popfont";
-import { H, setSharp, W } from "./ui";
+import { createSharpenFilter } from "./sharpen";
+import { H, W } from "./ui";
 
 /** Масштаб сцены: «широкий экран» растягивает на всё окно, иначе 4:3 по центру. */
 export function createViewport(app: Application, world: Container, isMainMenu: () => boolean) {
+  // текстуры игры 800×600 при растяжении на широкий/Retina-экран размываются билинейной фильтрацией;
+  // лёгкое повышение резкости финального кадра возвращает чёткость (на 1:1 и при уменьшении не нужно)
+  const sharpen = createSharpenFilter(1.25);
+  let sharpenOn = false;
+  const setSharpen = (on: boolean, scale: number) => {
+    if (on) sharpen.resources.sharpenUniforms.uniforms.uAmount = Math.min(1.5, 0.95 + 0.25 * (scale - 1));
+    if (on === sharpenOn) return;
+    sharpenOn = on;
+    app.stage.filters = on ? [sharpen] : [];
+  };
   const fit = () => {
     const { width, height } = app.screen;
     const k = Math.min(width / W, height / H);
@@ -14,13 +25,15 @@ export function createViewport(app: Application, world: Container, isMainMenu: (
       const kx = width / W, ky = height / H;
       world.scale.set(kx, ky);
       setTextAspect(ky / kx);
-      setSharp(Math.min(kx, ky) * devicePixelRatio >= 1.75);
+      const scale = Math.max(kx, ky) * devicePixelRatio;
+      setSharpen(scale > 1.08, scale);
       world.position.set(0, 0);
       return;
     }
     world.scale.set(k);
     setTextAspect(1);
-    setSharp(k * devicePixelRatio >= 1.75);
+    const scale = k * devicePixelRatio;
+    setSharpen(scale > 1.08, scale);
     world.position.set((width - W * k) / 2, (height - H * k) / 2);
   };
   fit();

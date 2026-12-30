@@ -184,3 +184,23 @@ test("set_barrels доливает воду до вместимости новы
   assert.equal(g.barrels, 2);
   assert.equal(g.water, 30);
 });
+
+test("журнал задания другой локации не остаётся висеть после выполнения", () => {
+  const g = new Game(rules, { store: new MemoryStore(), profile: "4" });
+  const hooks = {
+    removeAllVegetations() {}, addVegetation() { return false; }, removeVegetation() {}, marked() {}, hasEmptyRidge() { return false; },
+    location: () => g.loc,
+  };
+  // 1-я локация заводит запись квеста 4-й (dragon_egg → george1) через location="location_4"
+  new QuestEngine(rules.quests, g, hooks).run([
+    { type: "add_quest", person: "pirate_leader", quest_name: "george1", location: "location_4" },
+    { type: "add_task", item: "talk", quest_name: "george1", location: "location_4" },
+  ], "dragon_egg", "t1");
+  assert.deepEqual(g.questStates[4]?.journal?.["location_4/george1"]?.tasks, [{ item: "talk" }]);
+  assert.equal(g.questStates[1]?.journal?.["location_4/george1"], undefined);
+
+  // задание выполняется в 4-й локации — запись должна исчезнуть
+  g.switchLocation(4);
+  new QuestEngine(rules.locations["4"].quests, g, hooks).run([{ type: "set_quest_status", status: "done" }], "george1", "t5");
+  for (const st of Object.values(g.questStates)) assert.equal(st?.journal?.["location_4/george1"], undefined);
+});

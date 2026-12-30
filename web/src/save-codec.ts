@@ -3,7 +3,7 @@
 import type { ArriverState } from "./bug-arriver";
 import type { QuestState } from "./quests";
 import type { Rules } from "./rules";
-import { migrateLegacy, restoreQuestProgress, type MigrationTarget } from "./save-migrations";
+import { migrateLegacy, normalizeJournals, restoreQuestProgress, type MigrationTarget } from "./save-migrations";
 import { SAVE_VERSION } from "./saves";
 import type { Difficulty, FarmState, PlantSave, SkillName, WorldState } from "./state";
 import type { TrophyState } from "./trophies";
@@ -205,6 +205,7 @@ function decodeV2(s: SaveV2, base: Rules): DecodedSave | null {
   };
   migrateLegacy(target, base);
   restoreQuestProgress(target, base);
+  normalizeJournals(target, base);
   return {
     day: s.day,
     gold: s.gold,
@@ -258,6 +259,7 @@ function decodeV3OrV4(s: SaveV3 | SaveV4, base: Rules, isFile: boolean): Decoded
   };
   migrateLegacy(target, base);
   restoreQuestProgress(target, base);
+  normalizeJournals(target, base);
 
   // сохранения до уровней совы: add_owl ставил только флаг owl — сова первой фермы первого уровня
   if (legacy?.owl && s.loc === 1) {

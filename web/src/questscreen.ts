@@ -117,8 +117,17 @@ export class QuestScreen extends Container {
   }
 
   private entries(): JournalEntry[] {
-    // журналы всех локаций: запись живёт в состоянии той локации, где её завели
-    return Object.values(this.game.questStates).flatMap((q) => Object.values(q.journal ?? {}));
+    // журналы всех локаций: запись живёт в состоянии той локации, где её завели; старые дубли отбрасываем
+    const out: JournalEntry[] = [];
+    const seen = new Set<string>();
+    for (const q of Object.values(this.game.questStates)) {
+      for (const [key, e] of Object.entries(q.journal ?? {})) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(e);
+      }
+    }
+    return out;
   }
 
   private build() {

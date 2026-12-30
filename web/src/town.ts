@@ -173,7 +173,7 @@ export class Town extends Container {
     // у персонажа несколько заданий сразу — окно выбора (select_quest_screen, exe 0x543b30)
     let pick: (ReturnType<QuestEngine["available"]>[number]) | null = list[0];
     if (list.length > 1) {
-      pick = await this.selectQuest(holder, list);
+      pick = await this.selectQuest(list);
       if (!pick) return;
     }
     // первый разговор: персонаж выходит на передний план (крупный портрет, фигура в городе скрыта) и показывается town_talker_large;
@@ -191,16 +191,14 @@ export class Town extends Container {
 
   /**
    * Окно выбора задания (select_quest_screen, exe 0x543b30). Кнопки доступных подзаданий стилем
-   * root/button/normal стеком вокруг точки center (360; 170) из XML: x = 360 − w/2, y от 170 − суммы
-   * высот, без зазора (0x544129). Панели фона нет — экран 739×426 рисуется по центру контрола
-   * персонажа (ComeUpControlFromPointController 0x557230: прямоугольник = центр B ± половина
-   * содержимого, альфа = прогресс · 255 за 0,25 с), поэтому точка экрана (px; py) ложится в
-   * (cx − 369.5 + px; cy − 213 + py). Подпись кнопки — header подзадания (загрузчик 0x5aff9c читает
-   * "header" → sub+0x20 → кнопка 0x7c3720), последняя кнопка — «Вернуться»
-   * (root/button/return/@label). Клик запоминается в +0xc (0x544250) и экран закрывается; щелчки мимо
-   * кнопок до города не доходят — экран поверх.
+   * root/button/normal: в exe стек идёт от точки center (360; 170) из XML (0x544129), экран 739×426
+   * всплывает по центру контрола персонажа (ComeUpControlFromPointController 0x557230, альфа = прогресс · 255
+   * за 0,25 с). Подпись кнопки — header подзадания (загрузчик 0x5aff9c читает "header" → sub+0x20 →
+   * кнопка 0x7c3720), последняя кнопка — «Вернуться» (root/button/return/@label). Клик запоминается в +0xc
+   * (0x544250) и экран закрывается; щелчки мимо кнопок до города не доходят — экран поверх.
+   * В порте — свиток dialog_roll со списком квестов по центру.
    */
-  private selectQuest(holder: string, list: ReturnType<QuestEngine["available"]>): Promise<ReturnType<QuestEngine["available"]>[number] | null> {
+  private selectQuest(list: ReturnType<QuestEngine["available"]>): Promise<ReturnType<QuestEngine["available"]>[number] | null> {
     type Entry = ReturnType<QuestEngine["available"]>[number];
     return new Promise((resolve) => {
       const layer = new Container();
@@ -211,12 +209,6 @@ export class Town extends Container {
       const catcher = new Graphics().rect(0, 0, W, H).fill({ color: 0x000000, alpha: 0.001 });
       catcher.eventMode = "static";
       layer.addChild(catcher);
-      const sprite = this.people[holder]?.[0];
-      const cx = sprite ? sprite.x + sprite.width / 2 : W / 2;
-      const cy = sprite ? sprite.y + sprite.height / 2 : H / 2;
-      // в exe подложки нет, но на живом фоне кнопки не читаются — кладём пергамент dialog_roll по центру экрана, как у остальных окон
-      void cx;
-      void cy;
       const shade = new Graphics().rect(0, 0, W, H).fill({ color: 0x000000, alpha: 0.35 });
       layer.addChild(shade);
       const roll = image("dialog");
@@ -230,18 +222,15 @@ export class Town extends Container {
         { text: this.rules.texts.buttons.return || "Вернуться", pick: null },
       ];
       const buttons = entries.map((e) => ({ e, b: textButton(e.text, () => finish(e.pick)) }));
-      // подписи крупнее (шрифт кнопок оригинала мелкий на таком большом пергаменте) и с промежутками; стопка стоит по центру самого листа
-      // (рисунок пергамента: лист занимает 21…361 px по высоте картинки, внизу лозы), а не по точке (360; 170) из XML
-      const SCALE = 1.5;
+      // подписи в натуральную величину шрифта кнопок, с промежутками; стопка стоит по центру листа
       const GAP = 14;
-      const total = buttons.reduce((acc, x) => acc + x.b.textHeight * SCALE, 0) + GAP * (buttons.length - 1);
+      const total = buttons.reduce((acc, x) => acc + x.b.textHeight, 0) + GAP * (buttons.length - 1);
       const centerY = roll.y + 191 - box.y;
       let y = centerY - total / 2;
       for (const { b } of buttons) {
         b.anchor.set(0.5, 0.5);
-        b.scale.set(SCALE);
-        b.position.set(Math.round(W / 2) - 6 - box.x, y + (b.textHeight * SCALE) / 2);
-        y += b.textHeight * SCALE + GAP;
+        b.position.set(Math.round(W / 2) - box.x, y + b.textHeight / 2);
+        y += b.textHeight + GAP;
         box.addChild(b);
       }
       // проявление за 0,25 с (альфа = прогресс · 255)
