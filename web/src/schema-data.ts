@@ -248,6 +248,7 @@ export function validateGameData(raw: Obj): string[] {
     pair(`${path}.position`, value.position);
     pair(`${path}.dimensions`, value.dimensions);
     pair(`${path}.image_offset`, value.image_offset);
+    if (value.draw_priority_offset !== undefined) num(`${path}.draw_priority_offset`, value.draw_priority_offset);
     for (const k of ["delay", "fill_time", "water_capacity", "price", "pail_height"]) num(`${path}.${k}`, value[k]);
     if (value.image !== undefined) str(`${path}.image`, value.image);
     if (value.pail_images !== undefined) strArr(`${path}.pail_images`, value.pail_images);

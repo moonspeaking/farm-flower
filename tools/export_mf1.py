@@ -206,9 +206,14 @@ def pick(el, fields):
 def farm_objects(farm):
     """Объекты фермы (dynamic_obstacle). В «Цветке Стихий» локация подменяет общий объект своим:
     <dynamic_obstacle name="well_00" removed="well_5"/> — вместо well_00 стоит well_5 (имя остаётся прежним для правил)."""
-    objects = {o.attrib["name"]: {"position": vec(o.attrib["position"]), "dimensions": vec(o.attrib["dimensions"]),
-                                  "image_offset": vec(o.attrib.get("image_offset", "0;0"))}
-               for o in farm.iter("dynamic_obstacle") if "position" in o.attrib}
+    def obstacle(o):
+        out = {"position": vec(o.attrib["position"]), "dimensions": vec(o.attrib["dimensions"]),
+               "image_offset": vec(o.attrib.get("image_offset", "0;0"))}
+        if "draw_priority_offset" in o.attrib:
+            out["draw_priority_offset"] = float(o.attrib["draw_priority_offset"])
+        return out
+
+    objects = {o.attrib["name"]: obstacle(o) for o in farm.iter("dynamic_obstacle") if "position" in o.attrib}
     for o in farm.iter("dynamic_obstacle"):
         if "removed" in o.attrib and o.attrib["removed"] in objects:
             objects[o.attrib["name"]] = {**objects[o.attrib["removed"]], "replaced_by": o.attrib["removed"]}

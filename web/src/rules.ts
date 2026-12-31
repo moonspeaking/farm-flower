@@ -81,6 +81,8 @@ export interface BugDef {
 
 export type WellDef = Place & {
   image_offset: [number, number]; pail: Place; delay: number; fill_time: number; water_capacity: number; price: number; pail_height: number;
+  /** draw_priority_offset dynamic_obstacle: приоритет отрисовки = position.y + offset (exe 0x475c10). */
+  draw_priority_offset?: number;
   /** Картинка колодца (resource.xml root/obstacles/<имя>; у 2–5-й локаций пусто — виден только «ведро»-фонтан). */
   image?: string;
   /** «Ведро»: картинка, вода, маска (root/<ведро>/pail|water|mask) и где оно стоит (game_screen/well_ctrl/<ведро>). */

@@ -117,6 +117,8 @@ export class FarmStorages {
     const img = w.image === undefined ? wellImage(this.rules, name) : w.image;
     if (img) this.well.texture = tex(img);
     this.well.position.set(w.position[0] + w.image_offset[0], w.position[1] + w.image_offset[1]);
+    // exe 0x475c10: приоритет динамического препятствия = position.y + draw_priority_offset (у колодца 1-й фермы 30)
+    Object.assign(this.well, { depth: w.position[1] + (w.draw_priority_offset ?? 0) });
     // ведро своё у каждого уровня (у 2–5-й локаций оно и есть фонтан / родник / акведук) — пересобираем при смене
     const key = (w.pail_images ?? []).join();
     if (key !== this.pailKey) {
@@ -147,10 +149,10 @@ export class FarmStorages {
     return p;
   }
 
-  /** Ведро стоит в game_screen/well_ctrl/<ведро>; рисуется поверх колодца (у 2–5-й — по своему нижнему краю). */
+  /** Ведро стоит в game_screen/well_ctrl/<ведро>; приоритет — его y + 50 (WellControl::DrawPriority, exe 0x58a5e0). */
   private placePail(w: WellDef) {
     if (w.pail_pos) this.pail.position.set(...w.pail_pos);
     else this.pail.position.set(w.pail.position[0] - 10, w.pail.position[1] - 30);
-    this.pail.sortKey = this.well.visible ? this.well.y + this.well.height + 1 : null;
+    this.pail.sortKey = this.pail.y + 50;
   }
 }
